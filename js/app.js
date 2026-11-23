@@ -369,16 +369,31 @@ const LAYOUTS = ["card", "full", "stage", "hud"], LAYOUT_ZOOM = { card: 1, full:
 const backBtn = `<button class="chip ghost" id="back" aria-label="${t("back")}">←</button>`;
 const bindBack = () => { const b = app.querySelector("#back"); if (b) b.onclick = () => { location.hash = "#menu"; }; };
 
-// Website only: "Block Rush app · Coming soon on iOS" card (title screen + main menu).
-const soonCard = () => (webOpen ? `<div class="soon-ios" role="note"><img src="img/icon-192.png" alt="" width="46" height="46">
-  <span><b>${t("soonTitle")}</b><small>${t("soonLabel")}</small></span></div>` : "");
+// Website only: "Block Rush app · Now on the App Store" card (title screen + main menu), links to the App Store.
+const APP_STORE = "https://apps.apple.com/app/id6817833615";
+const soonCard = () => (webOpen ? `<a class="soon-ios" href="${APP_STORE}" target="_blank" rel="noopener"><img src="img/icon-192.png" alt="" width="46" height="46">
+  <span><b>${t("soonTitle")}</b><small>${t("appAvail")}</small></span><i class="soon-get">${t("getApp")}</i></a>` : "");
+
+// Website: the day's free game is used → "Download the game to play more!" (apps: the store sheet).
+let webDoneShown = false;
+function outOfGames() {
+  if (!webOpen) return openStore(t("outOfGames"));
+  document.querySelector(".web-done")?.remove();
+  const el = document.createElement("div"); el.className = "store web-done";
+  el.innerHTML = `<div class="store-card" role="dialog" aria-modal="true">
+    <button class="chip ghost store-x" aria-label="${t("close")}">×</button>
+    <img class="web-done-icon" src="img/icon-192.png" alt="" width="72" height="72">
+    <div class="phase">${t("webDoneTitle")}</div>
+    <p class="hint">${t("webDoneBody")}</p>
+    <a class="btn wide" href="${APP_STORE}" target="_blank" rel="noopener">${t("getApp")}</a></div>`;
+  document.body.appendChild(el);
+  el.onclick = e => { if (e.target === el || e.target.closest(".store-x")) el.remove(); };
+}
 
 // Website only (the apps have these in the store sheet): Privacy / Support / Contest rules links under the title screen,
 // plus a "Get it on iPhone" link once the App Store page is live (store_config.iosLive = true, editable on the server).
 function webFooter() {
-  const live = storeConfig().iosLive;
   return `<footer class="web-foot">
-    ${live ? `<a class="ios-get" href="https://apps.apple.com/app/id6817833615" target="_blank" rel="noopener">${t("getOnIphone")}</a>` : ""}
     <nav><a href="${LEGAL.privacy}" target="_blank" rel="noopener">${t("privacyPolicy")}</a><span>·</span>
       <a href="${LEGAL.rules.replace("#rules", "")}" target="_blank" rel="noopener">${t("support")}</a><span>·</span>
       <a href="${LEGAL.rules}" target="_blank" rel="noopener">${t("rules")}</a></nav></footer>`;
@@ -426,6 +441,7 @@ function mainMenu() {
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { location.hash = b.dataset.go; });
   app.querySelector("#back").onclick = () => { location.hash = ""; };   // back to the title screen
   app.querySelector("#chbtn").onclick = openChallenges;
+  if (webOpen && gamesLeft() < 1 && !webDoneShown) { webDoneShown = true; outOfGames(); }   // after the day's free game, once per visit
   const toBoard = () => { location.hash = "#leaders"; };
   app.querySelector("#lbbtn").onclick = () => (!rewardsShown() || store.get("br.prizeInfo") === utcMonth() ? toBoard() : prizeInfo(toBoard));
   if (store.get("br.onboard") === "prize") { store.set("br.onboard", "done"); if (rewardsShown()) prizeInfo(toBoard); }
@@ -446,7 +462,7 @@ function localScreen(error) {
   </div>`;
   bindBack();
   const name = () => store.get("br.name");
-  const canPlay = () => gamesLeft() > 0 || (openStore(t("outOfGames")), false);
+  const canPlay = () => gamesLeft() > 0 || (outOfGames(), false);
   app.querySelector("#create").onclick = () => { if (name() && canPlay()) createRoomSheet(false); };
   const join = () => {
     const n = name(), c = app.querySelector("#code").value.trim().toUpperCase();
@@ -476,7 +492,7 @@ function onlineScreen(error) {
   </div>`;
   bindBack();
   const name = () => store.get("br.name");
-  const canPlay = () => gamesLeft() > 0 || (openStore(t("outOfGames")), false);
+  const canPlay = () => gamesLeft() > 0 || (outOfGames(), false);
   // Online rooms have no settings to choose: Create makes the room straight away (10 players, Start at 7).
   app.querySelector("#create").onclick = () => { if (canPlay()) enterRoom(newCode(), store.get("br.name"), true, { online: true, max: CONFIG.ONLINE_ROOMS[0].max }); };
   const join = () => {
@@ -1030,7 +1046,7 @@ function onMessage(m) {
   const now = m.state.phase;
   if (now === "show" && m.state.round === 1 && prev !== "show") {   // a new match starts → spend a game
     const key = matchKey(m.state);
-    chargeMatch(key, S.room).then(ok => { if (!ok && S.state && matchKey(S.state) === key) { home(); openStore(t("outOfGames")); } });
+    chargeMatch(key, S.room).then(ok => { if (!ok && S.state && matchKey(S.state) === key) { home(); outOfGames(); } });
   }
   if (prev && prev !== now) {   // phase-change sounds
     if (now === "build" || (prev === "build" && (now === "collect" || now === "judge"))) play("round");
@@ -1291,7 +1307,7 @@ function lobby() {
       ${prog != null ? `<div class="lbar"><i style="width:${Math.min(1, prog) * 100}%"></i></div>` : ""}
     </div>
     <ul class="seats ${online ? (max > 10 ? "s12" : max > 8 ? "s10" : "s8") : ""}">${Array.from({ length: seats }, (_, i) => seat(i)).join("")}</ul>
-    ${gamesLeft() < 1 ? `<p class="err">${t("outOfGames")}</p><button class="btn ghost wide" id="lobbybuy">${t("getGames")}</button>` : ""}
+    ${gamesLeft() < 1 ? `<p class="err">${t("outOfGames")}</p><button class="btn ghost wide" id="lobbybuy">${t(webOpen ? "getApp" : "getGames")}</button>` : ""}
     ${S.host
       ? `<button class="btn wide" id="start" ${S.host.canStart() && gamesLeft() > 0 && !counting ? "" : "disabled"}>${t(counting ? "startingIn" : "start")}</button>`
       : `<p class="hint">${t("waitingHost")}</p>`}
@@ -1310,7 +1326,7 @@ function lobby() {
       <ol class="qscores" id="qscores"></ol></div>` : ""}
     <button class="link" id="leave">${t("leave")}</button>
   </div>`;
-  app.querySelector("#lobbybuy")?.addEventListener("click", () => openStore());
+  app.querySelector("#lobbybuy")?.addEventListener("click", () => (webOpen ? outOfGames() : openStore()));
   app.querySelector("#invite").onclick = () => shareCode(S.room);
   if (online) {
     app.querySelector("#ltabs").onclick = e => {

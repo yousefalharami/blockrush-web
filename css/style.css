@@ -602,6 +602,11 @@ html[data-layout=full] .arena-stage .view canvas.fx{left:0;transform:translateY(
 .soon-ios span{display:flex;flex-direction:column;gap:2px;text-align:start}
 .soon-ios b{font:400 15px var(--display);color:var(--ink)}
 .soon-ios small{font:500 13px var(--body);color:var(--accent)}
+a.soon-ios{text-decoration:none;color:inherit;cursor:pointer}
+.soon-ios .soon-get{margin-inline-start:auto;font:600 12px var(--body);font-style:normal;color:#0B1030;background:var(--accent);padding:7px 10px;border-radius:9px;white-space:nowrap}
+.web-done .store-card{align-items:center;text-align:center}
+.web-done-icon{width:72px;height:72px;border-radius:16px}
+.web-done a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center}
 .ch-body .ch-go{width:100%;max-width:none;align-self:stretch}
 /* Store: subscription details + clear Privacy / Terms links (App Review 3.1.2c) */
 .sub-info{width:100%;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:12px 14px;text-align:start}
