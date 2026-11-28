@@ -10,7 +10,7 @@ import { serverOn, select } from "./server.js";
 const DEFAULTS = {
   version: 1, freePerDay: 2, banner: null, note: "", onlineBase: 0, minVersion: "0", latestVersion: "0", appStoreUrl: "",
   packs: [
-    { id: "games_5", type: "games", games: 5, title: "5 games", price: "$0.99" },
+    { id: "games_5", type: "games", games: 4, title: "4 games", price: "$0.99" },
     { id: "games_15", type: "games", games: 15, title: "15 games", price: "$2.99" },
     { id: "unlimited", type: "subscription", period: "month", title: "Unlimited", price: "$3.99" },
   ],

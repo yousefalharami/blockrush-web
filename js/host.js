@@ -2,6 +2,7 @@
 import { CONFIG } from "./config.js";
 import { storeConfig, cmpVersion } from "./store.js";
 import { parseLayers, toLayers, score, HEX, ISLAND_THEMES, N } from "./voxel.js";
+import { newBot, botRound, botGuess } from "./bots.js";
 
 // Island themes players can pick (online rooms only; sent in hello as `style`, null = default "night").
 export const STYLES = Object.keys(ISLAND_THEMES).filter(k => k !== "night");
@@ -48,7 +49,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     phase, round, game, matchId, targetId, results, winner, host: selfId, settings, totals, times, skips: [...skips],
     maxRounds: points() ? CONFIG.POINTS_ROUNDS : null,
     remainingMs: Math.max(0, deadline - Date.now()),
-    players: [...players.values()].map(({ id, name, alive, style, streak }) => ({ id, name, alive, style, streak, submitted: !!subs[id] })),
+    players: [...players.values()].map(({ id, name, alive, style, streak, skill }) => ({ id, name, alive, style, streak, submitted: !!subs[id], ...(skill ? { sk: skill } : {}) })),
     quiz: phase === "lobby" && quiz ? quizView() : null,
     autoStartMs: phase === "lobby" && autoAt ? Math.max(0, autoAt - Date.now()) : null, autoBy,
   });
@@ -117,6 +118,8 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     quiz = { q: ++quizN, boards: [0, 1, 2, 3].map(i => toLayers(i === answer ? odd : vox)), yaws, answer, guesses: {}, reveal: false,
              winner: null, ends: Date.now() + CONFIG.QUIZ_MS };
     quizTimer = setTimeout(quizReveal, CONFIG.QUIZ_MS);
+    for (const b of bots()) { const g = botGuess(b.skill); if (!g) continue;
+      const q = quiz.q; later(() => { if (quiz?.q === q && !quiz.reveal) quizGuess(b.id, q, g.right ? quiz.answer : (quiz.answer + 1 + Math.floor(Math.random() * 3)) % 4); }, g.afterMs); }
     broadcast();
   }
   function quizReveal() {
@@ -158,10 +161,13 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     round++; targetId = pickTarget(); results = null; subs = {};
     const auto = CONFIG.TIER_TIMES[builds.get(targetId).tier];   // "auto" timings follow the shape's level
     times = { show: settings.showMs === "auto" ? auto.show : settings.showMs, build: settings.buildMs === "auto" ? auto.build : settings.buildMs };
-    go("show", times.show, () => { buildStart = Date.now(); go("build", times.build, collect); });
+    go("show", times.show, () => { buildStart = Date.now(); go("build", times.build, collect); planBots(times.build); });
   }
 
-  function collect() { go("collect", CONFIG.COLLECT_MS, judge); }
+  function collect() {
+    for (const b of bots()) if (b.alive && !subs[b.id] && b.plan) subs[b.id] = { layers: b.plan.layers, at: b.plan.doneMs };   // the rest hand in at time-up
+    go("collect", CONFIG.COLLECT_MS, judge);
+  }
 
   function judge() {
     const target = builds.get(targetId).vox;
@@ -209,7 +215,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   function dropMissing() {
     const now = Date.now();
     for (const p of players.values()) {
-      if (p.id === selfId || now - p.lastSeen < CONFIG.PLAYER_TIMEOUT_MS) continue;
+      if (p.id === selfId || p.skill || now - p.lastSeen < CONFIG.PLAYER_TIMEOUT_MS) continue;
       remove(p.id);
     }
   }
@@ -240,10 +246,11 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
         if (phase !== "lobby") { net.send({ t: "reject", from: selfId, to: m.from, reason: "inProgress" }); break; }
         // Best of 5 is an Unlimited-only mode: every player needs it, not just the host.
         if (settings.mode === "points" && !m.unl) { net.send({ t: "reject", from: selfId, to: m.from, reason: "needsUnlimited" }); break; }
+        if (players.size >= (settings.room?.max || CONFIG.MAX_PLAYERS) && bots().length) players.delete(bots().pop().id);
         if (players.size >= (settings.room?.max || CONFIG.MAX_PLAYERS)) { net.send({ t: "reject", from: selfId, to: m.from, reason: "roomFull" }); break; }
         players.set(m.from, { id: m.from, name: String(m.name).slice(0, 16), style: styleOf(m.style), streak: streakOf(m.streak), alive: true, lastSeen: Date.now() });
         if (!quiz) quizNext();
-        checkAutoStart();
+        checkAutoStart(); fillLater();
         broadcast();
         break;
       case "submit":
@@ -259,6 +266,48 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
         break;
       case "guess": if (phase === "lobby") quizGuess(m.from, m.q, m.pick); break;
       case "bye": remove(m.from); break;
+    }
+  }
+
+  // ---- Bots (online rooms only, see bots.js) ----
+  const bots = () => [...players.values()].filter(p => p.skill);
+  const humans = () => [...players.values()].filter(p => !p.skill);
+  let botTimers = [], fillTimer = null, botTarget = 0;
+  const later = (f, ms) => { botTimers.push(setTimeout(f, ms)); };
+  const clearBots = () => { botTimers.forEach(clearTimeout); botTimers = []; };
+  function addBot(b = newBot(new Set([...players.values()].map(p => p.name.toLowerCase())), STYLES)) {
+    players.set(b.id, { ...b, alive: true, lastSeen: Date.now() });
+    if (!quiz) quizNext();
+  }
+  // Bots arrive one by one (a few seconds apart) until the room reaches its target size (between the start
+  // minimum and full). Only while a real player is waiting in the lobby.
+  function fillLater() {
+    if (!online() || phase !== "lobby" || fillTimer) return;
+    if (!botTarget) botTarget = api.minPlayers() + Math.floor(Math.random() * (settings.room.max - api.minPlayers() + 1));
+    fillTimer = setTimeout(() => {
+      fillTimer = null;
+      if (phase !== "lobby" || !humans().length || players.size >= botTarget) return;
+      addBot(); checkAutoStart(); broadcast(); fillLater();
+    }, 1500 + Math.random() * 4500);
+  }
+  // Each bot's round: neighbour-island progress every ~1.6 s; a 100% is handed in early (shows "X got 100%!"),
+  // anything less at time-up (collect).
+  function planBots(buildMs, elapsed = 0) {
+    clearBots();
+    const target = builds.get(targetId), r = round, g = game;
+    for (const b of bots()) {
+      if (!b.alive) continue;
+      const plan = botRound(target.vox, target.tier, b.skill); b.plan = plan;
+      plan.doneMs = Math.round(buildMs * plan.doneFrac);
+      for (let ms = 1200 + Math.random() * 800; ms < buildMs; ms += 1400 + Math.random() * 600) {
+        if (ms < elapsed) continue;
+        later(() => { if (round === r && phase === "build") net.send({ t: "progress", from: b.id, game: g, round: r, layers: plan.at((ms) / plan.doneMs) }); }, ms - elapsed);
+      }
+      if (plan.perfect) later(() => {
+        if (round !== r || phase !== "build" || subs[b.id] || !b.alive) return;
+        subs[b.id] = { layers: plan.layers, at: plan.doneMs };
+        if (alive().every(a => subs[a.id])) judge(); else broadcast();
+      }, Math.max(0, plan.doneMs - elapsed));
     }
   }
 
@@ -290,6 +339,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   };
   function begin() {
     if (!api.canStart()) return;
+    clearTimeout(fillTimer); fillTimer = null;
     clearTimeout(autoTimer); autoAt = 0; autoBy = null; solo = !points() && players.size === 1; game++; matchId = Math.random().toString(36).slice(2, 10); totals = {}; newRound();
   }
   // Host migration: rebuild the room from the old host's last snapshot (minus the old host) and continue the
@@ -297,15 +347,15 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   function resumeFrom({ snap, oldHost, remainingMs }) {
     ({ round, game, targetId, results, winner } = snap);
     matchId = snap.matchId || null; totals = snap.totals || {}; times = snap.times || times; skips = new Set(snap.skips || []);
-    for (const p of snap.players) if (p.id !== oldHost) players.set(p.id, { id: p.id, name: p.name, style: p.style, streak: p.streak, alive: p.alive, lastSeen: Date.now() });
+    for (const p of snap.players) if (p.id !== oldHost) players.set(p.id, { id: p.id, name: p.name, style: p.style, streak: p.streak, alive: p.alive, lastSeen: Date.now(), ...(p.sk ? { skill: p.sk } : {}) });
     if (targetId) recent = [targetId];
     const rem = Math.max(1500, remainingMs || 0), ph = snap.phase;
     if (ph !== "lobby" && ph !== "over" && ph !== "judge" && !points() && alive().length <= 1) {   // the host was the last rival
       winner = alive()[0]?.id ?? null; return go("over", 0);
     }
-    if (ph === "lobby") { go("lobby", 0); quizNext(); checkAutoStart(); }
+    if (ph === "lobby") { go("lobby", 0); quizNext(); checkAutoStart(); fillLater(); }
     else if (ph === "show") go("show", rem, () => { buildStart = Date.now(); go("build", times.build, collect); });
-    else if (ph === "build") { buildStart = Date.now() - Math.max(0, times.build - rem); go("build", rem, collect); }
+    else if (ph === "build") { buildStart = Date.now() - Math.max(0, times.build - rem); go("build", rem, collect); planBots(times.build, Math.max(0, times.build - rem)); }
     else if (ph === "collect") go("collect", Math.max(rem, CONFIG.COLLECT_MS), judge);
     else if (ph === "judge") go("judge", rem, afterJudge);
     else go("over", 0);
@@ -315,10 +365,18 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
       clearTimeout(timer);
       for (const [id, pl] of players) if (pl.gone) players.delete(id); else pl.alive = true;
       round = 0; results = null; winner = null; subs = {}; targetId = null; totals = {};
-      go("lobby", 0); quizNext();
+      for (const b of bots()) if (Math.random() < .35) players.delete(b.id);   // some bots move on, others come
+      botTarget = 0; clearBots();
+      go("lobby", 0); quizNext(); fillLater();
     },
-    stop() { clearInterval(beat); clearTimeout(timer); clearTimeout(quizTimer); clearTimeout(autoTimer); },
+    stop() { clearInterval(beat); clearTimeout(timer); clearTimeout(quizTimer); clearTimeout(autoTimer); clearTimeout(fillTimer); clearBots(); },
   });
   if (resume) resumeFrom(resume);
+  else if (online() && settings.room.bots) {
+    for (let i = 0; i < settings.room.bots; i++) { const b = newBot(new Set([...players.values()].map(p => p.name.toLowerCase())), STYLES);
+      if (i === 0 && settings.room.ownerName) b.name = settings.room.ownerName;
+      if (i === 0) settings.room.owner = b.id;
+      addBot(b); }
+  }
   return api;
 }

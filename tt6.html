@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block Rush TikTok 6 — Daily Challenge</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="fonts/lalezar.css">
+<style>
+  html,body{margin:0;background:#05060F;color:#F3EFE4;font:14px system-ui}
+  body{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}
+  canvas{width:min(100%,405px);height:auto;border-radius:12px;display:block}
+  #bar{font:12px ui-monospace,Menlo,monospace;color:#A5A9C9}
+</style>
+</head>
+<body>
+<canvas id="v" width="1080" height="1920"></canvas>
+<div id="bar"></div>
+<script type="module">
+// TikTok 6 "Daily Challenge" (17s): the real rules — 3 shapes (easy, medium, medium), 1 try, 100% on each or it's over.
+// mushroom → crown → ice-cream, "Perfect! Next shape…", "Done! You beat it." +1 free game.
+import * as K from "./tt/kit.js";
+const { ctx, C, L, seg, lerp, outBack, deg, text, popText, fitPx, burst, flash, island, buildScene, endCard, shake, background } = K;
+const DUR = 17, SH = [  // [shape, memorize start, build start, done]
+  ["mushroom", 0, 1.3, 3.8], ["crown", 4.7, 5.9, 8.6], ["ice-cream", 9.5, 10.7, 13.4]];
+const END = 15;
+let S = [];
+const dots = t => SH.forEach((s, i) => { const done = t >= s[3] + .1, cur = t >= s[1] && !done;
+  ctx.fillStyle = done ? C.good : cur ? C.gold : "rgba(255,255,255,.18)"; ctx.beginPath(); ctx.arc(540 + (i - 1) * 80, 490, 24, 0, 6.283); ctx.fill(); });
+function render(t) {
+  background(t);
+  const [sx, sy] = shake(t, SH.map(s => [s[3], 12, .3])); ctx.translate(sx, sy);
+  if (t < END) {
+    const i = SH.findLastIndex(s => t >= s[1]), [, m0, b0, d0] = SH[i], { vox, order } = S[i], cam = { yaw: deg(25 + t * 20), pitch: deg(28) };
+    if (t < b0 - .2) island({ vox, cam, zoom: .92 }, 540, 1000);
+    else if (t < b0) island({ vox: K.EMPTY, cam, zoom: .92 }, 540, 1000);
+    else if (t < d0) buildScene(order, t - b0, { start: .05, per: (d0 - b0 - .35) / order.length, cam, zoom: .92, y: 1000, pctY: 1360 });
+    else {
+      island({ vox, cam, zoom: .92 }, 540, 1000);
+      const last = i === 2, k = seg(t, d0, d0 + .35);
+      ctx.save(); ctx.translate(540, 1480); ctx.rotate(deg(-4)); const sc = lerp(2.4, 1, outBack(k)); ctx.scale(sc, sc); ctx.globalAlpha = K.cl(k * 3);
+      ctx.fillStyle = C.gold; ctx.beginPath(); ctx.roundRect(-430, -100, 860, last ? 230 : 200, 34); ctx.fill();
+      text(last ? L("DONE! YOU BEAT IT.", "مبروك! فزت.") : L("PERFECT!", "مثالي!"), 0, last ? -20 : -18, last ? 70 : 84, { color: "#1B1400" });
+      text(last ? L("+1 free game", "+1 لعبة مجانية") : L("Next shape…", "الشكل اللي بعده…"), 0, last ? 65 : 52, 50, { font: "Outfit", weight: 800, color: "#3A2A00" });
+      ctx.restore(); burst(540, 1380, t, d0 + .1, 7 + i, 60);
+    }
+    // header: the challenge, the rule of the moment
+    text(L("DAILY CHALLENGE", "التحدي اليومي"), 540, 220, 64, { color: C.gold, stroke: ["rgba(6,8,22,.85)", 12] });
+    const lines = [[0, L("3 SHAPES. 1 TRY.", "3 أشكال. محاولة وحدة.")], [SH[1][1], L("100% ON EVERY SHAPE", "100% في كل شكل")],
+      [SH[2][1], L("ONE MISTAKE = OVER", "غلطة وحدة وتخسر")]];   // "only 3 in 10 beat it" removed (user, 2026-11-25)
+    const [l0, ln] = lines.filter(([at]) => t >= at).pop();
+    popText(ln, 540, 360, fitPx(ln, 120, 960), t, l0 + .05, { color: C.ink, dur: .35 });
+    dots(t);
+  } else endCard(t - END);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  flash(t, [SH[1][1], SH[2][1], END]);
+}
+const builds = await K.boot();
+S = SH.map(([id]) => { const vox = builds.get(id).vox; return { vox, order: K.orderOf(vox) }; });
+K.run(render, DUR);
+</script>
+</body>
+</html>

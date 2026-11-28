@@ -2,7 +2,7 @@
 const STR = {
     tagline: "Memorize · rebuild · survive", back: "Back", play: "Play", playingAs: "Playing as {name}", close: "Close",
     getGames: "Get more games", gamesLeftLabel: "Games left today", freeDaily: "You get {n} free games every day.",
-    pack5: "5 games", pack20: "20 games", unlimited: "Unlimited", perMonth: "{p} / month",
+    pack5: "4 games", pack20: "20 games", unlimited: "Unlimited", perMonth: "{p} / month",
     storeSoon: "Purchases open in the iPhone app — coming soon.", outOfGames: "You're out of games for today.", promoCode: "Promo code", redeem: "Redeem", promoOk: "Unlimited games unlocked!", promoBad: "That code isn't valid.", promoGames: "{n} games added!", promoUsed: "You already used this code.", promoOffline: "Couldn't reach the server. Try again.",
     restore: "Restore purchases", restoring: "Checking your purchases…", restored: "Unlimited is active!", nothingToRestore: "No purchases to restore.",
     rewardTitle: "You won!", rewardFirst: "You got an extra free game for winning! You can get one more today.",

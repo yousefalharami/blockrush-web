@@ -7,6 +7,7 @@ import { initBackground, play as bgPlay, pause as bgPause } from "./bg.js";
 import { webOpen, restorePurchases, isUnlimited, gamesLeft, chargeMatch, claimWin, onGamesChange, syncTime, redeem, freePerDay, pendingPrize, prizeSeen } from "./games.js";
 import { iapAvailable, initIap, buy, priceOf, onIap } from "./iap.js";
 import { initServer, serverOn, rpc, joinPresence, playersOnline, onPlayersOnline } from "./server.js";
+import { newBot } from "./bots.js";
 import { storeConfig, loadStoreConfig, cmpVersion } from "./store.js";
 import { connect, transportName } from "./net/index.js";
 import { createHost, STYLES } from "./host.js";
@@ -502,13 +503,23 @@ function onlineScreen(error) {
   app.querySelector("#join").onclick = join;
   app.querySelector("#code").onkeydown = e => { if (e.key === "Enter") join(); };
   const list = app.querySelector("#rooms");
-  list.onclick = e => { const b = e.target.closest("[data-code]"); if (b && !b.disabled && canPlay()) enterRoom(b.dataset.code, name(), false, null, "online"); };
+  list.onclick = e => {
+    const b = e.target.closest("[data-code]"); if (!b || b.disabled || !canPlay()) return;
+    const fake = BOT_ROOMS.find(r => r.code === b.dataset.code && r.status === "lobby");
+    if (fake) {   // a room a bot "made": I quietly become its host, its bots are already waiting (bots.js)
+      BOT_ROOMS.splice(BOT_ROOMS.indexOf(fake), 1);
+      return enterRoom(fake.code, name(), true, { online: true, max: fake.max, bots: fake.players, ownerName: fake.host });
+    }
+    enterRoom(b.dataset.code, name(), false, null, "online");
+  };
   if (!live) return;
   // Room list, refreshed every 4s while this screen is open.
   const load = async () => {
     if (!app.contains(list)) return clearInterval(timer);
     let rooms; try { rooms = await rpc("list_rooms"); } catch { return; }
     if (!app.contains(list)) return;
+    rooms = [...rooms, ...botRooms(rooms)];
+    const pill = document.getElementById("onlineN"); if (pill && playersOnline() != null) pill.textContent = shownOnline(playersOnline());
     list.innerHTML = rooms.length ? rooms.map(r => {
       const open = r.status === "lobby" && r.players < r.max && !r.mine;
       const state = r.status !== "lobby" ? t("roomPlaying") : r.players >= r.max ? t("roomFull") : r.mine ? t("roomYours") : t("join");
@@ -1078,7 +1089,32 @@ function winRewardPopup(n) {
 
 // "N online" pill: real players right now + `onlineBase` from the remote store config (Supabase store_config,
 // default 0 = the real count), so it can be changed without an app update.
-const shownOnline = n => (n == null ? "–" : String(n + (storeConfig().onlineBase || 0)));
+const shownOnline = n => (n == null ? "–" : String(n + (storeConfig().onlineBase || 0) + botCrowd()));
+// Rooms "made" by bots for the Online list (bots.js): kept for this session, filling up slowly; one may be "Playing".
+// Shown only when real open rooms are few. The bots in them are counted in the "N online" pill.
+const BOT_ROOMS = [];
+const botCrowd = () => BOT_ROOMS.reduce((n, r) => n + r.players, 0);
+function botRooms(real) {
+  const openReal = real.filter(r => r.status === "lobby" && r.players < r.max && !r.mine).length;
+  const max = CONFIG.ONLINE_ROOMS[0].max, now = Date.now();
+  for (const r of BOT_ROOMS) {   // time passes: someone joins now and then; a full room starts, then disappears
+    if (r.status === "lobby" && Math.random() < .25) r.players++;
+    if (r.status === "lobby" && r.players >= max - 1) { r.status = "playing"; r.until = now + 60000 + Math.random() * 60000; }
+  }
+  for (let i = BOT_ROOMS.length - 1; i >= 0; i--) if (BOT_ROOMS[i].until && now > BOT_ROOMS[i].until) BOT_ROOMS.splice(i, 1);
+  const want = openReal >= 3 ? 0 : openReal === 2 ? 1 : 2;
+  const taken = new Set(real.map(r => r.code));
+  while (BOT_ROOMS.filter(r => r.status === "lobby").length < want) {
+    let code = newCode(); while (taken.has(code)) code = newCode();
+    BOT_ROOMS.push({ code, host: newBot(new Set(), []).name, players: 1 + Math.floor(Math.random() * 4), max, status: "lobby", mine: false });
+  }
+  if (BOT_ROOMS.length < 3 && !BOT_ROOMS.some(r => r.status === "playing") && Math.random() < .5) {
+    let code = newCode(); while (taken.has(code)) code = newCode();
+    BOT_ROOMS.push({ code, host: newBot(new Set(), []).name, players: CONFIG.ONLINE_ROOMS[0].min + Math.floor(Math.random() * 3), max, status: "playing", mine: false, until: now + 40000 + Math.random() * 80000 });
+  }
+  if (want === 0) return BOT_ROOMS.filter(r => r.status === "playing");
+  return BOT_ROOMS;
+}
 
 /* ---------- app version gate ---------- */
 // iOS app only (the website is always current): compared with the server's store_config on launch and on return
@@ -1110,7 +1146,7 @@ const MIGRATE_MS = 3000, NEW_HOST_WAIT_MS = 4000;
 function startMigration() {
   if (S.migrating || !S.state || !S.net || S.host) return;
   const snap = JSON.parse(JSON.stringify(S.state)), old = snap.host;
-  const order = snap.players.map(p => p.id).filter(id => id !== old);
+  const order = snap.players.filter(p => !p.sk).map(p => p.id).filter(id => id !== old);   // bots can't host
   if (!order.length) return home(t("hostLeft"));
   S.migrating = { snap, old, order, pick: 0, remaining: Math.max(0, S.deadline - S.lastStateAt) };
   S.builder?.disable();
@@ -1293,7 +1329,7 @@ function lobby() {
     if (!p) return `<li class="seat open"><i class="av"></i><span>&nbsp;</span></li>`;
     const col = (ISLAND_THEMES[p.style || "night"] || {}).tag || "#A5A9C9";
     return `<li class="seat ${p.id === selfId ? "me" : ""} ${joined.some(j => j.id === p.id) ? "new" : ""}" data-id="${esc(p.id)}">${sayOf(p.id) ? `<em class="say">${esc(sayOf(p.id))}</em>` : ""}
-      <i class="av" style="--c:${col}">${esc([...p.name.trim()][0] || "?").toUpperCase()}${p.id === st.host ? `<b class="crown" aria-label="${t("host")}">${ICON.crown}</b>` : ""}${streakTag(p.streak)}</i>
+      <i class="av" style="--c:${col}">${esc([...p.name.trim()][0] || "?").toUpperCase()}${p.id === (st.settings.room?.owner && st.players.some(q => q.id === st.settings.room.owner) ? st.settings.room.owner : st.host) ? `<b class="crown" aria-label="${t("host")}">${ICON.crown}</b>` : ""}${streakTag(p.streak)}</i>
       <span>${esc(p.name)}</span></li>`; };
   const tab = store.get("br.lobbyTab") === "quiz" ? "quiz" : "island";
   app.innerHTML = `${header(roomChip())}
