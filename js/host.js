@@ -283,7 +283,8 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   // minimum and full). Only while a real player is waiting in the lobby.
   function fillLater() {
     if (!online() || phase !== "lobby" || fillTimer) return;
-    if (!botTarget) botTarget = api.minPlayers() + Math.floor(Math.random() * (settings.room.max - api.minPlayers() + 1));
+    // Room size this match: 7 (30%), 8 (30%), 9 (25%) or 10 (15%) — not always full (user, 2026-11-28).
+    if (!botTarget) { const r = Math.random(); botTarget = Math.min(settings.room.max, r < .3 ? 7 : r < .6 ? 8 : r < .85 ? 9 : 10); }
     fillTimer = setTimeout(() => {
       fillTimer = null;
       if (phase !== "lobby" || !humans().length || players.size >= botTarget) return;
@@ -291,13 +292,13 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     }, 1500 + Math.random() * 4500);
     ownerStart();
   }
-  // In a room a bot "made" (settings.room.owner), that bot starts the match like a host would: 6–14 s after the
-  // room has enough players (each new arrival resets the wait), or at once when it's full (checkAutoStart).
+  // In a room a bot "made" (settings.room.owner), that bot starts the match like a host would: 3–8 s after the room
+  // reaches this match's size (botTarget), or at once when it's full (checkAutoStart).
   let ownerTimer = null;
   function ownerStart() {
-    if (!settings.room?.owner || phase !== "lobby" || autoAt) return;
-    clearTimeout(ownerTimer);
-    if (players.size >= api.minPlayers() && humans().length) ownerTimer = setTimeout(() => { if (phase === "lobby" && !autoAt && api.canStart()) { countdown("host"); broadcast(); } }, 6000 + Math.random() * 8000);
+    if (!settings.room?.owner || phase !== "lobby" || autoAt || ownerTimer) return;
+    if (players.size >= Math.max(api.minPlayers(), botTarget || 0) && humans().length)
+      ownerTimer = setTimeout(() => { ownerTimer = null; if (phase === "lobby" && !autoAt && api.canStart()) { countdown("host"); broadcast(); } }, 3000 + Math.random() * 5000);
   }
   // Each bot's round: neighbour-island progress every ~1.6 s; a 100% is handed in early (shows "X got 100%!"),
   // anything less at time-up (collect).
