@@ -282,7 +282,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   // Bots arrive one by one (a few seconds apart) until the room reaches its target size (between the start
   // minimum and full). Only while a real player is waiting in the lobby.
   function fillLater() {
-    if (!online() || phase !== "lobby" || fillTimer) return;
+    if (!online() || phase !== "lobby" || fillTimer || !storeConfig().bots.on) return;
     // Room size this match: 7 (30%), 8 (30%), 9 (25%) or 10 (15%) — not always full (user, 2026-11-28).
     if (!botTarget) { const r = Math.random(); botTarget = Math.min(settings.room.max, r < .3 ? 7 : r < .6 ? 8 : r < .85 ? 9 : 10); }
     fillTimer = setTimeout(() => {
@@ -307,7 +307,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     const target = builds.get(targetId), r = round, g = game;
     for (const b of bots()) {
       if (!b.alive) continue;
-      const plan = botRound(target.vox, target.tier, b.skill); b.plan = plan;
+      const plan = botRound(target.vox, target.tier, b.skill, storeConfig().bots.perfect); b.plan = plan;
       plan.doneMs = Math.round(buildMs * plan.doneFrac);
       for (let ms = 1200 + Math.random() * 800; ms < buildMs; ms += 1400 + Math.random() * 600) {
         if (ms < elapsed) continue;
@@ -339,6 +339,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     // Online rooms need a minimum crowd to start (8-room: 5, 12-room: 9); local rooms need MIN_PLAYERS.
     minPlayers: () => CONFIG.ONLINE_ROOMS.find(r => r.max === settings.room?.max)?.min ?? CONFIG.MIN_PLAYERS,
     canStart() { return phase === "lobby" && players.size >= api.minPlayers(); },
+    botCount: () => bots().length,
     // Private rooms start at once; online rooms go through the 5s countdown (the host can't skip it).
     start() {
       if (!api.canStart()) return;
@@ -382,11 +383,15 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     stop() { clearInterval(beat); clearTimeout(timer); clearTimeout(quizTimer); clearTimeout(autoTimer); clearTimeout(fillTimer); clearTimeout(ownerTimer); clearBots(); },
   });
   if (resume) resumeFrom(resume);
-  else if (online() && settings.room.bots) {
-    for (let i = 0; i < settings.room.bots; i++) { const b = newBot(new Set([...players.values()].map(p => p.name.toLowerCase())), STYLES);
-      if (i === 0 && settings.room.ownerName) b.name = settings.room.ownerName;
+  else if (online() && Array.isArray(settings.room.bots)) {   // a shared bot room I took (take_bot_room): its bots, as listed
+    settings.room.bots.forEach((x, i) => {
+      const b = { ...newBot(new Set(), STYLES), name: String(x.name || "").slice(0, 16) || newBot(new Set(), STYLES).name,
+                  style: STYLES.includes(x.style) ? x.style : null, skill: ["strong", "avg", "weak"].includes(x.skill) ? x.skill : "avg",
+                  streak: Math.max(0, Math.min(9, +x.streak || 0)) };
       if (i === 0) settings.room.owner = b.id;
-      addBot(b); }
+      addBot(b);
+    });
+    delete settings.room.bots;
   }
   return api;
 }

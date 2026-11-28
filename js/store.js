@@ -9,6 +9,7 @@ import { serverOn, select } from "./server.js";
 
 const DEFAULTS = {
   version: 1, freePerDay: 2, banner: null, note: "", onlineBase: 0, minVersion: "0", latestVersion: "0", appStoreUrl: "",
+  bots: { on: true, rooms: 2, perfect: [.75, .45, .18] }, leaderboard: "live",
   packs: [
     { id: "games_5", type: "games", games: 4, title: "4 games", price: "$0.99" },
     { id: "games_15", type: "games", games: 15, title: "15 games", price: "$2.99" },
@@ -34,6 +35,11 @@ function clean(raw) {
     // App version gate (iOS app): below minVersion → "Update required"; below latestVersion → optional update prompt.
     minVersion: str(raw.minVersion) || "0", latestVersion: str(raw.latestVersion) || "0", appStoreUrl: str(raw.appStoreUrl) || "",
     onlineBase: Number.isInteger(raw.onlineBase) && raw.onlineBase >= 0 && raw.onlineBase <= 10000 ? raw.onlineBase : 0,
+    // Admin switches (no in-game UI; edit store_config in Supabase): bots on/off + how often they get 100%
+    // [strong, avg, weak]; leaderboard "live" (ranking) or "hidden" (only last month's top 3 until the month ends).
+    bots: { on: raw.bots?.on !== false, rooms: Number.isInteger(raw.bots?.rooms) ? raw.bots.rooms : 2,
+            perfect: Array.isArray(raw.bots?.perfect) && raw.bots.perfect.length === 3 && raw.bots.perfect.every(n => n >= 0 && n <= 1) ? raw.bots.perfect : DEFAULTS.bots.perfect },
+    leaderboard: raw.leaderboard === "hidden" ? "hidden" : "live",
   };
 }
 

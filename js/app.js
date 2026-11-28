@@ -7,7 +7,6 @@ import { initBackground, play as bgPlay, pause as bgPause } from "./bg.js";
 import { webOpen, restorePurchases, isUnlimited, gamesLeft, chargeMatch, claimWin, onGamesChange, syncTime, redeem, freePerDay, pendingPrize, prizeSeen } from "./games.js";
 import { iapAvailable, initIap, buy, priceOf, onIap } from "./iap.js";
 import { initServer, serverOn, rpc, joinPresence, playersOnline, onPlayersOnline } from "./server.js";
-import { newBot } from "./bots.js";
 import { storeConfig, loadStoreConfig, cmpVersion } from "./store.js";
 import { connect, transportName } from "./net/index.js";
 import { createHost, STYLES } from "./host.js";
@@ -505,20 +504,17 @@ function onlineScreen(error) {
   const list = app.querySelector("#rooms");
   list.onclick = e => {
     const b = e.target.closest("[data-code]"); if (!b || b.disabled || !canPlay()) return;
-    const fake = BOT_ROOMS.find(r => r.code === b.dataset.code && r.status === "lobby");
-    if (fake) {   // a room a bot "made": I quietly become its host, its bots are already waiting (bots.js)
-      BOT_ROOMS.splice(BOT_ROOMS.indexOf(fake), 1);
-      return enterRoom(fake.code, name(), true, { online: true, max: fake.max, bots: fake.players, ownerName: fake.host });
-    }
-    enterRoom(b.dataset.code, name(), false, null, "online");
+    const code = b.dataset.code;
+    // A shared bot room (server, take_bot_room): I quietly become its host, with the bots everyone saw listed.
+    rpc("take_bot_room", { p_code: code }).catch(() => null).then(bot =>
+      bot ? enterRoom(code, name(), true, { online: true, max: bot.max, bots: bot.bots }) : enterRoom(code, name(), false, null, "online"));
   };
   if (!live) return;
   // Room list, refreshed every 4s while this screen is open.
   const load = async () => {
     if (!app.contains(list)) return clearInterval(timer);
-    let rooms; try { rooms = await rpc("list_rooms"); } catch { return; }
+    let rooms; try { const r = await rpc("list_rooms_v2"); rooms = r.rooms; BOT_CROWD = storeConfig().bots.on ? r.bots || 0 : 0; } catch { return; }
     if (!app.contains(list)) return;
-    rooms = [...rooms, ...botRooms(rooms)];
     const pill = document.getElementById("onlineN"); if (pill && playersOnline() != null) pill.textContent = shownOnline(playersOnline());
     list.innerHTML = rooms.length ? rooms.map(r => {
       const open = r.status === "lobby" && r.players < r.max && !r.mine;
@@ -624,6 +620,9 @@ function leaderboard() {
     app.querySelectorAll("#lbtabs button").forEach(b => b.classList.toggle("on", b.dataset.p === period));
     app.querySelectorAll("#lbwho button").forEach(b => b.classList.toggle("on", b.dataset.w === who));
     const pb = app.querySelector(".prize-banner"); pb.hidden = who === "friends" || pb.hasAttribute("data-off");
+    // Admin switch store_config.leaderboard = "hidden": Everyone shows only last month's top 3 (no live ranking).
+    const hiddenBoard = who === "all" && storeConfig().leaderboard === "hidden";
+    app.querySelector("#lbtabs").style.display = hiddenBoard ? "none" : "";
     fbox.hidden = who !== "friends";
     if (!serverOn()) { box.innerHTML = `<p class="hint">${t("lbOffline")}</p>`; return; }
     box.innerHTML = `<p class="hint">${t("loading")}</p>`;
@@ -640,6 +639,14 @@ function leaderboard() {
         const rows = r.rows || [];
         box.innerHTML = `<ol class="board lb friends">${rows.map(x => row(x, x.me, !x.me)).join("")}</ol>
           ${rows.length < 2 ? `<p class="hint small">${t("friendsEmpty")}</p>` : ""}`;
+      } else if (hiddenBoard) {
+        const r = await rpc("month_board");
+        if (mine !== seq || !app.contains(box)) return;
+        const w = r.winners || [], last = new Date(r.month + "-15T00:00:00Z").toLocaleString("en", { month: "long", timeZone: "UTC" });
+        box.innerHTML = `<div class="phase small">${t("winnersTitle", { month: last })}</div>
+          ${w.length ? `<ol class="board lb">${w.map(x => row(x, x.me)).join("")}</ol>` : `<p class="hint">${t("lbNoWinners")}</p>`}
+          <p class="hint">${t("lbReveal")}</p>
+          <ol class="board lb mine"><li class="me"><span class="rank">·</span><span class="nm">${t("lbMyWins")}</span><b>${r.myWins || 0}</b></li></ol>`;
       } else {
         const r = await rpc("leaderboard", { p_period: period });
         if (mine !== seq || !app.contains(box)) return;
@@ -962,7 +969,8 @@ function keepListed(code, online, max, claimed = false) {
     if (!S.host || !S.state) return;
     try {
       if (!claimed) claimed = await rpc("claim_room", { p_code: code, p_online: online, p_max: max });
-      if (claimed) await rpc("room_heartbeat", { p_code: code, p_players: S.state.players.length, p_status: S.state.phase === "lobby" ? "lobby" : "playing" });
+      if (claimed) await rpc("room_heartbeat", { p_code: code, p_players: S.state.players.length, p_status: S.state.phase === "lobby" ? "lobby" : "playing",
+        p_bots: S.state.players.filter(p => p.sk).length });
     } catch {}
   };
   clearInterval(S.roomBeat); S.roomBeat = setInterval(beat, CONFIG.ROOM_HEARTBEAT_MS); S.listed = code; setTimeout(beat, 1500);
@@ -1090,31 +1098,9 @@ function winRewardPopup(n) {
 // "N online" pill: real players right now + `onlineBase` from the remote store config (Supabase store_config,
 // default 0 = the real count), so it can be changed without an app update.
 const shownOnline = n => (n == null ? "–" : String(n + (storeConfig().onlineBase || 0) + botCrowd()));
-// Rooms "made" by bots for the Online list (bots.js): kept for this session, filling up slowly; one may be "Playing".
-// Shown only when real open rooms are few. The bots in them are counted in the "N online" pill.
-const BOT_ROOMS = [];
-const botCrowd = () => BOT_ROOMS.reduce((n, r) => n + r.players, 0);
-function botRooms(real) {
-  const openReal = real.filter(r => r.status === "lobby" && r.players < r.max && !r.mine).length;
-  const max = CONFIG.ONLINE_ROOMS[0].max, now = Date.now();
-  for (const r of BOT_ROOMS) {   // time passes: someone joins now and then; a full room starts, then disappears
-    if (r.status === "lobby" && Math.random() < .25) r.players++;
-    if (r.status === "lobby" && r.players >= max - 1) { r.status = "playing"; r.until = now + 60000 + Math.random() * 60000; }
-  }
-  for (let i = BOT_ROOMS.length - 1; i >= 0; i--) if (BOT_ROOMS[i].until && now > BOT_ROOMS[i].until) BOT_ROOMS.splice(i, 1);
-  const want = openReal >= 3 ? 0 : openReal === 2 ? 1 : 2;
-  const taken = new Set(real.map(r => r.code));
-  while (BOT_ROOMS.filter(r => r.status === "lobby").length < want) {
-    let code = newCode(); while (taken.has(code)) code = newCode();
-    BOT_ROOMS.push({ code, host: newBot(new Set(), []).name, players: 1 + Math.floor(Math.random() * 4), max, status: "lobby", mine: false });
-  }
-  if (BOT_ROOMS.length < 3 && !BOT_ROOMS.some(r => r.status === "playing") && Math.random() < .5) {
-    let code = newCode(); while (taken.has(code)) code = newCode();
-    BOT_ROOMS.push({ code, host: newBot(new Set(), []).name, players: CONFIG.ONLINE_ROOMS[0].min + Math.floor(Math.random() * 3), max, status: "playing", mine: false, until: now + 40000 + Math.random() * 80000 });
-  }
-  if (want === 0) return BOT_ROOMS.filter(r => r.status === "playing");
-  return BOT_ROOMS;
-}
+// Bots in the shared bot rooms + inside real rooms (list_rooms_v2), added to the "N online" pill so it matches the list.
+let BOT_CROWD = 0;
+const botCrowd = () => BOT_CROWD;
 
 /* ---------- app version gate ---------- */
 // iOS app only (the website is always current): compared with the server's store_config on launch and on return

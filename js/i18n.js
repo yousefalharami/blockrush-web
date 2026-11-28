@@ -20,7 +20,7 @@ const STR = {
     seatWaiting: "Waiting…", seatOpen: "Open",
     prizeTitle: "Monthly prize", prizeInfo: "The <b>top 3</b> players on this month's leaderboard win <b>1 free month</b> of unlimited games! Only Online wins count.",
     prizeEnds: "This month ends in {n} days.", prizeEnds1: "Today is the last day of this month!", prizeGo: "See the leaderboard", rules: "Rules",
-    winnersTitle: "{month} winners", winsN: "{n} wins", winnersPrize: "Each of them won 1 free month of unlimited games!",
+    winnersTitle: "{month} winners", lbReveal: "This month's winners will show at the end of the month.", lbMyWins: "Your online wins this month", lbNoWinners: "No winners last month.", winsN: "{n} wins", winnersPrize: "Each of them won 1 free month of unlimited games!",
     prizeBanner: "Top 3 this month win 1 free month of unlimited games · {n} days left",
     prizeBanner1: "Top 3 this month win 1 free month of unlimited games · last day!",
     prizeWonTitle: "You finished #{rank}!", prizeWon: "You were #{rank} in {month} with {wins} wins. Enjoy 1 free month of unlimited games!",

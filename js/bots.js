@@ -39,8 +39,9 @@ export function newBot(takenNames, styles) {
 // build time), and its blocks at any moment. Weaker bots and harder shapes → lower scores.
 const BASE = { strong: [.75, 93], avg: [.45, 84], weak: [.18, 68] };   // [chance of 100%, usual score]
 const HARD = { "very easy": 0, easy: 0, medium: 6, hard: 14 };
-export function botRound(target, tier, skill) {
-  const [p100, mean] = BASE[skill] || BASE.avg, penalty = HARD[tier] ?? 6;
+export function botRound(target, tier, skill, perfectRates) {
+  const [base100, mean] = BASE[skill] || BASE.avg, penalty = HARD[tier] ?? 6;
+  const p100 = perfectRates ? perfectRates[{ strong: 0, avg: 1, weak: 2 }[skill] ?? 1] : base100;
   const perfect = Math.random() < p100 * (1 - penalty / 30);
   let aim = perfect ? 100 : Math.round(mean - penalty + (Math.random() + Math.random() + Math.random() - 1.5) * 18);
   if (!perfect && Math.random() < .03) aim = 0;   // froze / didn't build
