@@ -11,6 +11,16 @@ const NAMES = ["Hamad", "noura_q8", "Faisal7", "Alex", "Mariam", "Sultan", "lina
   "Lulwa", "Saeed", "Amna", "Rashid", "Emma", "Leo", "Adam", "Yara", "omar99", "Huda", "Salem", "Shaikha", "Talal", "Moza",
   "Jude", "Rayan", "Noah", "Layla", "Hassan", "Majid", "Dalal", "Ibrahim", "Sami", "Aisha", "Kareem", "Nora", "zain", "Hamza"];
 const pick = a => a[Math.floor(Math.random() * a.length)];
+// Most players type a short handle, not a full name: "y", "abk", "a.m", "ybm7", "mo_q8"… (user, 2026-11-28)
+const LET = "abcdefghijklmnoprstuwyz", KW = ["q8", "qtr", "uae", "ksa", "bh", "07", "11", "99", "x"];
+function handle() {
+  const r = Math.random(), w = n => Array.from({ length: n }, () => pick([...LET])).join("");
+  if (r < .2) return w(1);                                   // y
+  if (r < .55) return w(2 + Math.floor(Math.random() * 2));  // abk, am
+  if (r < .7) return `${w(1)}.${w(1)}`;                      // a.m
+  if (r < .85) return w(2 + Math.floor(Math.random() * 2)) + (Math.random() * 99 | 0);   // ybm7
+  return `${w(2)}_${pick(KW)}`;                              // mo_q8
+}
 
 // A new bot: name not used in the room, random theme (or default), mixed skill, a streak now and then.
 export function newBot(takenNames, styles) {
@@ -18,7 +28,7 @@ export function newBot(takenNames, styles) {
   const r = Math.random();
   return {
     id: "~" + Math.random().toString(36).slice(2, 10),
-    name: pick(free.length ? free : NAMES),
+    name: Math.random() < .6 ? handle() : pick(free.length ? free : NAMES),
     style: Math.random() < .55 ? pick(styles) : null,
     streak: Math.random() < .15 ? 2 + Math.floor(Math.random() * 3) : 0,
     skill: r < .35 ? "strong" : r < .75 ? "avg" : "weak",
@@ -27,7 +37,7 @@ export function newBot(takenNames, styles) {
 
 // This round for one bot: target score (100 = perfect, sent early like a real 100%), when it's done (fraction of
 // build time), and its blocks at any moment. Weaker bots and harder shapes → lower scores.
-const BASE = { strong: [.6, 93], avg: [.32, 82], weak: [.1, 66] };   // [chance of 100%, usual score]
+const BASE = { strong: [.75, 93], avg: [.45, 84], weak: [.18, 68] };   // [chance of 100%, usual score]
 const HARD = { "very easy": 0, easy: 0, medium: 6, hard: 14 };
 export function botRound(target, tier, skill) {
   const [p100, mean] = BASE[skill] || BASE.avg, penalty = HARD[tier] ?? 6;

@@ -1344,7 +1344,7 @@ function lobby() {
     </div>
     <ul class="seats ${online ? (max > 10 ? "s12" : max > 8 ? "s10" : "s8") : ""}">${Array.from({ length: seats }, (_, i) => seat(i)).join("")}</ul>
     ${gamesLeft() < 1 ? `<p class="err">${t("outOfGames")}</p><button class="btn ghost wide" id="lobbybuy">${t(webOpen ? "getApp" : "getGames")}</button>` : ""}
-    ${S.host
+    ${S.host && !st.settings.room?.owner   // a room a bot "made": its owner starts it, so I see what any joiner sees
       ? `<button class="btn wide" id="start" ${S.host.canStart() && gamesLeft() > 0 && !counting ? "" : "disabled"}>${t(counting ? "startingIn" : "start")}</button>`
       : `<p class="hint">${t("waitingHost")}</p>`}
     ${online ? `
@@ -1384,7 +1384,7 @@ function lobby() {
     S.quizQ = 0; quizUpdate(); islandPreview(); quizBar();
   }
   if (S.host) {
-    app.querySelector("#start").onclick = () => S.host.start();
+    app.querySelector("#start")?.addEventListener("click", () => S.host.start());
   }
   app.querySelector("#leave").onclick = () => home();
 }

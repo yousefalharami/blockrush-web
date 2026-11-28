@@ -250,7 +250,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
         if (players.size >= (settings.room?.max || CONFIG.MAX_PLAYERS)) { net.send({ t: "reject", from: selfId, to: m.from, reason: "roomFull" }); break; }
         players.set(m.from, { id: m.from, name: String(m.name).slice(0, 16), style: styleOf(m.style), streak: streakOf(m.streak), alive: true, lastSeen: Date.now() });
         if (!quiz) quizNext();
-        checkAutoStart(); fillLater();
+        checkAutoStart(); fillLater(); ownerStart();
         broadcast();
         break;
       case "submit":
@@ -287,8 +287,17 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     fillTimer = setTimeout(() => {
       fillTimer = null;
       if (phase !== "lobby" || !humans().length || players.size >= botTarget) return;
-      addBot(); checkAutoStart(); broadcast(); fillLater();
+      addBot(); checkAutoStart(); ownerStart(); broadcast(); fillLater();
     }, 1500 + Math.random() * 4500);
+    ownerStart();
+  }
+  // In a room a bot "made" (settings.room.owner), that bot starts the match like a host would: 6–14 s after the
+  // room has enough players (each new arrival resets the wait), or at once when it's full (checkAutoStart).
+  let ownerTimer = null;
+  function ownerStart() {
+    if (!settings.room?.owner || phase !== "lobby" || autoAt) return;
+    clearTimeout(ownerTimer);
+    if (players.size >= api.minPlayers() && humans().length) ownerTimer = setTimeout(() => { if (phase === "lobby" && !autoAt && api.canStart()) { countdown("host"); broadcast(); } }, 6000 + Math.random() * 8000);
   }
   // Each bot's round: neighbour-island progress every ~1.6 s; a 100% is handed in early (shows "X got 100%!"),
   // anything less at time-up (collect).
@@ -369,7 +378,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
       botTarget = 0; clearBots();
       go("lobby", 0); quizNext(); fillLater();
     },
-    stop() { clearInterval(beat); clearTimeout(timer); clearTimeout(quizTimer); clearTimeout(autoTimer); clearTimeout(fillTimer); clearBots(); },
+    stop() { clearInterval(beat); clearTimeout(timer); clearTimeout(quizTimer); clearTimeout(autoTimer); clearTimeout(fillTimer); clearTimeout(ownerTimer); clearBots(); },
   });
   if (resume) resumeFrom(resume);
   else if (online() && settings.room.bots) {
