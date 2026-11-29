@@ -25,7 +25,7 @@ export const CONFIG = {
   QUIZ_MS: 10_000, QUIZ_REVEAL_MS: 2_500, // lobby "Guess the shape": answer time, then the answer shows
   // Online rooms: 10 players. Start unlocks at 7 in the apps (user, 2026-10-07) but at 3 on the website (launch period,
   // user 2026-10-19 — few players online at once yet; raise it again later).
-  ONLINE_ROOMS: [{ max: 10, min: typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.() ? 7 : 3 }],
+  // Online room size now comes from the server (store_config.rooms → store.js onlineRoom(); 6 / start at 5).
   DESIGN_LAB: false,  // menu link to #lab (design picker). OFF for release (2026-10-07); #lab still opens by URL on the dev site
   HEARTBEAT_MS: 2_000,
   // Grace before someone counts as gone (answering a call / a quick text must not kick them). iPhone freezes the app
@@ -42,6 +42,6 @@ export const CONFIG = {
   // Supabase project + publishable key (safe to ship). Empty = dev relay + on-device counts only.
   SUPABASE_URL: "https://ejnqoxorlnrwgqfyxacv.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_Tt6w0vMKUu3Z1RdOdr2LUw_j0SkhG1t",
-  APP_VERSION: "1.0.1",        // bump with every App Store release (and Xcode MARKETING_VERSION); checked against the server's minVersion
+  APP_VERSION: "1.0.2",        // bump with every App Store release (and Xcode MARKETING_VERSION); checked against the server's minVersion
   ROOM_HEARTBEAT_MS: 10_000,   // host refreshes its room in the server list (Open rooms) this often
 };

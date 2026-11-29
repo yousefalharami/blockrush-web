@@ -283,8 +283,8 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   // minimum and full). Only while a real player is waiting in the lobby.
   function fillLater() {
     if (!online() || phase !== "lobby" || fillTimer || !storeConfig().bots.on) return;
-    // Room size this match: 7 (30%), 8 (30%), 9 (25%) or 10 (15%) — not always full (user, 2026-11-28).
-    if (!botTarget) { const r = Math.random(); botTarget = Math.min(settings.room.max, r < .3 ? 7 : r < .6 ? 8 : r < .85 ? 9 : 10); }
+    // Room size this match: anything from the start minimum to full, at random — not always the same (user).
+    if (!botTarget) botTarget = api.minPlayers() + Math.floor(Math.random() * (settings.room.max - api.minPlayers() + 1));
     fillTimer = setTimeout(() => {
       fillTimer = null;
       if (phase !== "lobby" || !humans().length || players.size >= botTarget) return;
@@ -337,7 +337,8 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     },
     getSettings: () => ({ ...settings }),
     // Online rooms need a minimum crowd to start (8-room: 5, 12-room: 9); local rooms need MIN_PLAYERS.
-    minPlayers: () => CONFIG.ONLINE_ROOMS.find(r => r.max === settings.room?.max)?.min ?? CONFIG.MIN_PLAYERS,
+    // Online rooms need a minimum crowd to start (settings.room.min, from the server when the room was made).
+    minPlayers: () => settings.room?.online ? Math.min(settings.room.max || 6, settings.room.min || settings.room.max || 6) : CONFIG.MIN_PLAYERS,
     canStart() { return phase === "lobby" && players.size >= api.minPlayers(); },
     botCount: () => bots().length,
     // Private rooms start at once; online rooms go through the 5s countdown (the host can't skip it).

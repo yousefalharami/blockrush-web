@@ -7,7 +7,7 @@ import { initBackground, play as bgPlay, pause as bgPause } from "./bg.js";
 import { webOpen, restorePurchases, isUnlimited, gamesLeft, chargeMatch, claimWin, onGamesChange, syncTime, redeem, freePerDay, pendingPrize, prizeSeen } from "./games.js";
 import { iapAvailable, initIap, buy, priceOf, onIap } from "./iap.js";
 import { initServer, serverOn, rpc, joinPresence, playersOnline, onPlayersOnline } from "./server.js";
-import { storeConfig, loadStoreConfig, cmpVersion } from "./store.js";
+import { storeConfig, onlineRoom, loadStoreConfig, cmpVersion } from "./store.js";
 import { connect, transportName } from "./net/index.js";
 import { createHost, STYLES } from "./host.js";
 import { starShot, starProgress, applyCineFx, cinematicActive, STAR_T } from "./starcam.js";
@@ -494,7 +494,7 @@ function onlineScreen(error) {
   const name = () => store.get("br.name");
   const canPlay = () => gamesLeft() > 0 || (outOfGames(), false);
   // Online rooms have no settings to choose: Create makes the room straight away (10 players, Start at 7).
-  app.querySelector("#create").onclick = () => { if (canPlay()) enterRoom(newCode(), store.get("br.name"), true, { online: true, max: CONFIG.ONLINE_ROOMS[0].max }); };
+  app.querySelector("#create").onclick = () => { if (canPlay()) enterRoom(newCode(), store.get("br.name"), true, { online: true, ...onlineRoom() }); };
   const join = () => {
     const c = app.querySelector("#code").value.trim().toUpperCase();
     if (/^[A-Z]{4}$/.test(c)) { if (canPlay()) enterRoom(c, name(), false, null, "online"); } else app.querySelector("#code").focus();
@@ -507,7 +507,7 @@ function onlineScreen(error) {
     const code = b.dataset.code;
     // A shared bot room (server, take_bot_room): I quietly become its host, with the bots everyone saw listed.
     rpc("take_bot_room", { p_code: code }).catch(() => null).then(bot =>
-      bot ? enterRoom(code, name(), true, { online: true, max: bot.max, bots: bot.bots }) : enterRoom(code, name(), false, null, "online"));
+      bot ? enterRoom(code, name(), true, { online: true, max: bot.max, min: Math.min(bot.max, onlineRoom().min), bots: bot.bots }) : enterRoom(code, name(), false, null, "online"));
   };
   if (!live) return;
   // Room list, refreshed every 4s while this screen is open.
@@ -528,12 +528,11 @@ function onlineScreen(error) {
   const timer = setInterval(load, 4000); load();
 }
 
-// Room options before an online room is made: room size 8 or 12 (Start unlocks at 5 / 9 players, CONFIG.ONLINE_ROOMS).
 // Create-room sheet: the game settings are chosen here, before the room exists (the lobby only shows them).
 // Online rooms also pick a room size; their memorize/build times are always Auto.
 function createRoomSheet(online) {
   let saved = {}, g = {}; try { saved = JSON.parse(store.get("br.roomOpts") || "{}"); g = JSON.parse(store.get("br.settings") || "{}"); } catch {}
-  const o = { max: CONFIG.ONLINE_ROOMS.some(r => r.max === saved.max) ? saved.max : CONFIG.ONLINE_ROOMS[0].max };
+  const o = { max: onlineRoom().max };
   if (!("difficulty" in g)) { delete g.showMs; delete g.buildMs; }   // old saves → new "Auto" timings
   g = { mode: "elim", difficulty: "auto", showMs: "auto", buildMs: "auto", showOthers: true, ...g };
   delete g.room;
@@ -548,7 +547,6 @@ function createRoomSheet(online) {
     el.innerHTML = `<div class="store-card create-card" role="dialog" aria-modal="true" aria-label="${t("createRoom")}">
       <button class="chip ghost store-x" aria-label="${t("close")}">×</button>
       <div class="phase">${t("createRoom")}</div>
-      ${online && CONFIG.ONLINE_ROOMS.length > 1 ? `<div class="settings sheet"><div class="set-row col"><span>${t("roomSize")}</span>${seg("max", CONFIG.ONLINE_ROOMS.map(r => [r.max, t("playersN", { n: r.max })]))}</div></div>` : ""}
       ${settingsPanel(g, true, online)}
       ${online ? `<p class="hint small">${t("onlineTimes")}</p>` : ""}
       <button class="btn wide" id="make">${t("createRoom")}</button>
@@ -1294,7 +1292,7 @@ const statusLine = () => {
 function lobby() {
   const st = S.state, online = !!st.settings.room?.online, mine = store.get("br.style") || "";
   const n = st.players.length, max = online ? st.settings.room.max : null;
-  const min = S.host ? S.host.minPlayers() : online ? CONFIG.ONLINE_ROOMS.find(r => r.max === max)?.min ?? 1 : 1;
+  const min = S.host ? S.host.minPlayers() : online ? st.settings.room?.min || max : 1;
   // Who just arrived / left since the last lobby draw (seat pop-in, toast, sound).
   const ids = st.players.map(p => p.id), seen = S.lobbySeen?.room === S.room ? S.lobbySeen.ids : null;
   const joined = seen ? st.players.filter(p => !seen.includes(p.id) && p.id !== selfId) : [];
