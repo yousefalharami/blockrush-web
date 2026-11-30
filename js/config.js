@@ -8,7 +8,7 @@ export const CONFIG = {
   // Per-shape-level timings used by "Auto" (memorize / build, ms).
   TIER_TIMES: {
     // build −5 s for every level (user, 2026-11-30); the server's store_config.buildTimes can override (store.js tierTimes)
-    "very easy": { show: 5_000, build: 10_000 },
+    "very easy": { show: 5_000, build: 12_000 },
     easy:        { show: 7_000, build: 20_000 },
     medium:      { show: 9_000, build: 30_000 },
     hard:        { show: 10_000, build: 40_000 },
