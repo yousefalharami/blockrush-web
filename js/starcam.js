@@ -10,7 +10,8 @@ export const STAR_MODES = ["classic", "iso", "pov", "planet", "side", "top"];
 export const starMode = () => document.documentElement.dataset.starcam || "classic";
 
 // Shared judge timeline (ms into the judge phase). JUDGE_MS 10s = this 6s sequence + the 4s scoreboard.
-export const STAR_T = { cutIn: 350, star: 500, dive: 500 + .6 * 4100, hit: 4600, sunk: 5300, cutOut: 5900 };
+// User's timeline (2026-11-30): star 0.5 s → climb to 1.8 → hover to 2.2 → dive → hit 3.5, sunk 4.1, cut back 4.6.
+export const STAR_T = { cutIn: 350, star: 500, dive: 2200, hit: 3500, sunk: 4100, cutOut: 4600 };
 const T = STAR_T;
 const cl = v => Math.max(0, Math.min(1, v));
 const seg = (e, a, b) => cl((e - a) / (b - a));

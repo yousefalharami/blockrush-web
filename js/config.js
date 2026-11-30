@@ -2,15 +2,16 @@ export const CONFIG = {
   SHOW_MS: 10_000,
   BUILD_MS: 75_000,
   COLLECT_MS: 2_500,   // grace period for late submissions after the build timer ends
-  JUDGE_MS: 10_000,
+  JUDGE_MS: 8_000,     // user, 2026-11-30 (was 10 s): star hit 3.5 s, back to the arena 4.6 s, scoreboard 4.7–8 s
   POINTS_JUDGE_MS: 7_800, // Best of 5: 0.8s pause, then the scoreboard for 7s (skippable)
-  SCOREBOARD_MS: 4_000, // elimination: scoreboard for the last 4s of judging (the first 6s are the shooting-star sequence)
+  SCOREBOARD_MS: 3_300, // elimination: scoreboard for the last 3.3 s of judging (the first 4.7 s are the shooting-star sequence)
   // Per-shape-level timings used by "Auto" (memorize / build, ms).
   TIER_TIMES: {
-    "very easy": { show: 5_000, build: 15_000 },
-    easy:        { show: 7_000, build: 25_000 },
-    medium:      { show: 9_000, build: 35_000 },
-    hard:        { show: 10_000, build: 45_000 },
+    // build −5 s for every level (user, 2026-11-30); the server's store_config.buildTimes can override (store.js tierTimes)
+    "very easy": { show: 5_000, build: 10_000 },
+    easy:        { show: 7_000, build: 20_000 },
+    medium:      { show: 9_000, build: 30_000 },
+    hard:        { show: 10_000, build: 40_000 },
   },
   // Difficulty → which shape levels can be picked. "auto" ramps up by round (see AUTO_TIERS).
   DIFFICULTY_TIERS: { easy: ["very easy", "easy"], intermediate: ["medium"], hard: ["hard"] },

@@ -9,7 +9,7 @@ import { serverOn, select } from "./server.js";
 
 const DEFAULTS = {
   version: 1, freePerDay: 2, banner: null, note: "", onlineBase: 0, minVersion: "0", latestVersion: "0", appStoreUrl: "",
-  bots: { on: true, rooms: 2, perfect: [.75, .45, .18] }, leaderboard: "live", rooms: { max: 6, min: 5 },
+  bots: { on: true, rooms: 2, perfect: [.75, .45, .18] }, leaderboard: "live", rooms: { max: 6, min: 5 }, buildTimes: null,
   packs: [
     { id: "games_5", type: "games", games: 4, title: "4 games", price: "$0.99" },
     { id: "games_15", type: "games", games: 15, title: "15 games", price: "$2.99" },
@@ -43,6 +43,8 @@ function clean(raw) {
     // Online room size (admin setting): up to `max` players, a match needs `min` to start (user, 2026-11-29: 6 / 5).
     rooms: Number.isInteger(raw.rooms?.max) && raw.rooms.max >= 2 && raw.rooms.max <= 16
       ? { max: raw.rooms.max, min: Number.isInteger(raw.rooms.min) ? Math.max(2, Math.min(raw.rooms.max, raw.rooms.min)) : raw.rooms.max } : DEFAULTS.rooms,
+    // Build seconds per shape level (admin setting), e.g. {"very easy": 10, "easy": 20, "medium": 30, "hard": 40}.
+    buildTimes: raw.buildTimes && typeof raw.buildTimes === "object" ? raw.buildTimes : null,
   };
 }
 
@@ -50,6 +52,11 @@ let current = (() => { try { return clean(JSON.parse(localStorage.getItem(CACHE)
 export const storeConfig = () => current;
 // The Online room for a new room: { max, min } from the server (store_config.rooms).
 export const onlineRoom = () => current.rooms || DEFAULTS.rooms;
+// Memorize/build ms for a shape level: the app's TIER_TIMES, build seconds overridden by the server (5–120 s).
+export function tierTimes(tier) {
+  const base = CONFIG.TIER_TIMES[tier] || CONFIG.TIER_TIMES.medium, s = current.buildTimes?.[tier];
+  return Number.isFinite(s) && s >= 5 && s <= 120 ? { ...base, build: s * 1000 } : base;
+}
 // "1.2.10" vs "1.10.0" → negative / 0 / positive (numeric parts).
 export function cmpVersion(a, b) {
   const x = String(a).split(".").map(n => parseInt(n, 10) || 0), y = String(b).split(".").map(n => parseInt(n, 10) || 0);

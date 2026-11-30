@@ -1604,7 +1604,7 @@ function judgeShow() {
     S.fx = loser ? {
       losers: losers.map(r => r.id), seed,
       e, star: e >= JUDGE_T.star && e < JUDGE_T.hit ? starProgress(e) : null,
-      boom: e >= JUDGE_T.hit && e < JUDGE_T.hit + 1500 ? (e - JUDGE_T.hit) / 1500 : null,
+      boom: e >= JUDGE_T.hit && e < JUDGE_T.hit + 1000 ? (e - JUDGE_T.hit) / 1000 : null,   // glow until 4.5 s
       fall: clamp((e - JUDGE_T.hit) / (JUDGE_T.sunk - JUDGE_T.hit)),
     } : null;
     S.builder ? S.builder.redraw() : S.specRedraw && S.specRedraw();

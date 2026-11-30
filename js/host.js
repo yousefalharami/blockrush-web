@@ -1,6 +1,6 @@
 // Authoritative game state. Runs only on the host client; everyone else renders its broadcasts.
 import { CONFIG } from "./config.js";
-import { storeConfig, cmpVersion } from "./store.js";
+import { storeConfig, cmpVersion, tierTimes } from "./store.js";
 import { parseLayers, toLayers, score, HEX, ISLAND_THEMES, N } from "./voxel.js";
 import { newBot, botRound, botGuess } from "./bots.js";
 
@@ -159,7 +159,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
 
   function newRound() {
     round++; targetId = pickTarget(); results = null; subs = {};
-    const auto = CONFIG.TIER_TIMES[builds.get(targetId).tier];   // "auto" timings follow the shape's level
+    const auto = tierTimes(builds.get(targetId).tier);   // "auto" timings follow the shape's level (server can override build)
     times = { show: settings.showMs === "auto" ? auto.show : settings.showMs, build: settings.buildMs === "auto" ? auto.build : settings.buildMs };
     go("show", times.show, () => { buildStart = Date.now(); go("build", times.build, collect); planBots(times.build); });
   }

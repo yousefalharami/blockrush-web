@@ -310,7 +310,7 @@ const PLANETS = {
 // Path (user, 2026-10-05: the lap made people dizzy): the star climbs out of the planet in a slow, gentle spiral
 // (0–45%), hangs at the top drifting toward its target (45–60%), then swoops down onto the island in a smooth curve,
 // speeding up until impact (60–100%).
-const RISE_END = .45, HANG_END = .6, APEX_Z = 10;
+const RISE_END = 1.3 / 3, HANG_END = 1.7 / 3, APEX_Z = 10;   // of the 0.5–3.5 s flight: climb to 1.8 s, hover to 2.2 s
 export function starPoint(world, to, t) {
   const [cx, cy] = world.center, dx = to[0] - cx, dy = to[1] - cy, sm = k => k * k * (3 - 2 * k);
   const apex = [cx + dx * .25, cy + dy * .25, APEX_Z];   // top of the climb, a little toward the target
