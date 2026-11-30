@@ -10,8 +10,8 @@ export const CONFIG = {
     // build −5 s for every level (user, 2026-11-30); the server's store_config.buildTimes can override (store.js tierTimes)
     "very easy": { show: 5_000, build: 12_000 },
     easy:        { show: 7_000, build: 20_000 },
-    medium:      { show: 9_000, build: 30_000 },
-    hard:        { show: 10_000, build: 40_000 },
+    medium:      { show: 8_000, build: 30_000 },
+    hard:        { show: 9_000, build: 40_000 },
   },
   // Difficulty → which shape levels can be picked. "auto" ramps up by round (see AUTO_TIERS).
   DIFFICULTY_TIERS: { easy: ["very easy", "easy"], intermediate: ["medium"], hard: ["hard"] },

@@ -9,7 +9,7 @@ import { serverOn, select } from "./server.js";
 
 const DEFAULTS = {
   version: 1, freePerDay: 2, banner: null, note: "", onlineBase: 0, minVersion: "0", latestVersion: "0", appStoreUrl: "",
-  bots: { on: true, rooms: 2, perfect: [.75, .45, .18] }, leaderboard: "live", rooms: { max: 6, min: 5 }, buildTimes: null,
+  bots: { on: true, rooms: 2, perfect: [.75, .45, .18] }, leaderboard: "live", rooms: { max: 6, min: 5 }, buildTimes: null, showTimes: null,
   packs: [
     { id: "games_5", type: "games", games: 4, title: "4 games", price: "$0.99" },
     { id: "games_15", type: "games", games: 15, title: "15 games", price: "$2.99" },
@@ -45,6 +45,7 @@ function clean(raw) {
       ? { max: raw.rooms.max, min: Number.isInteger(raw.rooms.min) ? Math.max(2, Math.min(raw.rooms.max, raw.rooms.min)) : raw.rooms.max } : DEFAULTS.rooms,
     // Build seconds per shape level (admin setting), e.g. {"very easy": 10, "easy": 20, "medium": 30, "hard": 40}.
     buildTimes: raw.buildTimes && typeof raw.buildTimes === "object" ? raw.buildTimes : null,
+    showTimes: raw.showTimes && typeof raw.showTimes === "object" ? raw.showTimes : null,   // memorize seconds per level
   };
 }
 
@@ -52,10 +53,12 @@ let current = (() => { try { return clean(JSON.parse(localStorage.getItem(CACHE)
 export const storeConfig = () => current;
 // The Online room for a new room: { max, min } from the server (store_config.rooms).
 export const onlineRoom = () => current.rooms || DEFAULTS.rooms;
-// Memorize/build ms for a shape level: the app's TIER_TIMES, build seconds overridden by the server (5–120 s).
+// Memorize/build ms for a shape level: the app's TIER_TIMES, overridden by the server's showTimes (2–30 s) and
+// buildTimes (5–120 s) admin settings.
 export function tierTimes(tier) {
-  const base = CONFIG.TIER_TIMES[tier] || CONFIG.TIER_TIMES.medium, s = current.buildTimes?.[tier];
-  return Number.isFinite(s) && s >= 5 && s <= 120 ? { ...base, build: s * 1000 } : base;
+  const base = CONFIG.TIER_TIMES[tier] || CONFIG.TIER_TIMES.medium, b = current.buildTimes?.[tier], s = current.showTimes?.[tier];
+  return { show: Number.isFinite(s) && s >= 2 && s <= 30 ? s * 1000 : base.show,
+           build: Number.isFinite(b) && b >= 5 && b <= 120 ? b * 1000 : base.build };
 }
 // "1.2.10" vs "1.10.0" → negative / 0 / positive (numeric parts).
 export function cmpVersion(a, b) {
