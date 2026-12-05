@@ -8,7 +8,7 @@ const STR = {
     rewardTitle: "You won!", rewardFirst: "You got an extra free game for winning! You can get one more today.",
     rewardLast: "You got an extra free game for winning! That's the last one for today.", ok: "OK",
     menuLeaders: "Leaderboard", lbToday: "Today", lbMonth: "This month", loading: "Loading…",
-    lbEmptyDay: "No online wins yet today. Be the first!", lbEmptyMonth: "No online wins yet this month. Be the first!", lbEmptyContest: "No wins yet. Be the first!",
+    lbEmptyDay: "No online wins yet today. Be the first!", lbEmptyMonth: "No online wins yet this month. Be the first!", lbEmptyContest: "No wins yet. Be the first!", contestUntil: "until {date}",
     lbHow: "Win Online matches to climb the board.", lbOffline: "Leaderboards need an internet connection.",
     roomCodeLabel: "Room code", invite: "Invite friends", inviteText: "Join my Block Rush room! Code: {code}",
     codeCopied: "Invite copied. Paste it to your friends!", codeIs: "Room code: {code}",

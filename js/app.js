@@ -64,12 +64,13 @@ async function refreshProfile() {
   try { PROFILE = await rpc("my_profile") || {}; store.set("br.profile", JSON.stringify(PROFILE)); } catch {}
 }
 
-// Header: back / room code / mute on the left; games-left counter with a + (store) on the right.
+// Header: back / room code / trophy / contest phone on the left; mute + games-left counter with a + (store) on the right (user, 2026-12-05).
 const gamesText = () => (gamesLeft() === Infinity ? "∞" : String(gamesLeft()));
 const header = extra => `<div class="top">
-  <div class="top-r">${extra || ""}<button class="chip ghost" id="mute" aria-label="${t("sound")}">${muteIcon()}</button></div>
+  <div class="top-r">${extra || ""}</div>
+  <div class="top-r top-end"><button class="chip ghost" id="mute" aria-label="${t("sound")}">${muteIcon()}</button>
   ${webOpen ? "" : `<div class="games-pill"><button class="plus" id="buy" aria-label="${t("getGames")}">+</button>
-    <span class="games-n" aria-label="${t("gamesLeftLabel")}">${gamesText()}</span></div>`}</div>`;
+    <span class="games-n" aria-label="${t("gamesLeftLabel")}">${gamesText()}</span></div>`}</div></div>`;
 onGamesChange(() => { document.querySelectorAll(".games-n").forEach(e => { e.textContent = gamesText(); }); prizePopup(); });
 
 // Monthly prize: top 3 of the monthly leaderboard win 1 free month of unlimited games (granted by the server).
@@ -138,7 +139,12 @@ async function winnersPopup() {
   show();
 }
 
-const onStoreLoaded = () => document.querySelectorAll(".games-n").forEach(e => { e.textContent = gamesText(); });
+const onStoreLoaded = () => { document.querySelectorAll(".games-n").forEach(e => { e.textContent = gamesText(); }); contestChip(); };
+// Prize contest chip (user, 2026-12-05): a pixel phone next to the trophy while store_config.contest is on; opens the
+// contest tab of the leaderboard. Picture has no Apple logo (Apple trademark rules).
+function contestChip() {
+  const el = document.querySelector("#prizebtn"); if (el) el.hidden = !storeConfig().contest;
+}
 
 // Store sheet, built from the remote store config (www/config/store.json). Real purchases arrive with the
 // iOS app (App Store in-app purchases); prices there come from StoreKit.
@@ -341,7 +347,7 @@ function home(error) {
   document.querySelector(".tune")?.remove();
   if (error && !["#local", "#online"].includes(location.hash)) history.replaceState(null, "", "#local");
   const routes = { "#editor": editor, "#arena": arenaPreview, "#shapes": shapesScreen, "#local": () => localScreen(error),
-                   "#online": () => onlineScreen(error), "#howto": howToPlay, "#menu": mainMenu, "#leaders": leaderboard, "#lab": designLab, "#labview": labView,
+                   "#online": () => onlineScreen(error), "#howto": howToPlay, "#menu": mainMenu, "#leaders": leaderboard, "#race": raceScreen, "#lab": designLab, "#labview": labView,
                    "#challenges": () => { history.replaceState(null, "", "#menu"); mainMenu(); openChallenges(); } };
   // Animated block background on menu screens only (dev tools and gameplay have their own canvases).
   DEV_ROUTES.includes(location.hash) ? bgPause() : bgPlay();
@@ -453,7 +459,7 @@ function mainMenu() {
   // First launch after download: How to play first, then (back on the menu) the monthly prize pop-up.
   if (!store.get("br.onboard")) { store.set("br.onboard", "prize"); location.hash = "#howto"; return; }
   // Leaderboard lives in the top bar (trophy chip), not with the big menu buttons.
-  app.innerHTML = `${header(`${backBtn}<button class="chip ghost lb-chip" id="lbbtn" aria-label="${t("menuLeaders")}">${ICON.trophy}</button>`, false)}
+  app.innerHTML = `${header(`${backBtn}<button class="chip ghost lb-chip" id="lbbtn" aria-label="${t("menuLeaders")}">${ICON.trophy}</button><button class="chip ghost lb-chip prize-chip" id="prizebtn" aria-label="${esc(storeConfig().contest?.tab || "")}" ${storeConfig().contest ? "" : "hidden"}><img src="img/prize-phone.png" alt=""></button>`, false)}
   <img class="menu-logo" src="img/logo.png" alt="Block Rush">
   <div class="stage menu">
     <div class="tag">${t("tagline")}</div>
@@ -469,6 +475,7 @@ function mainMenu() {
   app.querySelector("#chbtn").onclick = openChallenges;
   if (webOpen && gamesLeft() < 1 && !webDoneShown) { webDoneShown = true; outOfGames(); }   // after the day's free game, once per visit
   const toBoard = () => { location.hash = "#leaders"; };
+  app.querySelector("#prizebtn").onclick = () => { location.hash = "#race"; };
   app.querySelector("#lbbtn").onclick = () => (!rewardsShown() || store.get("br.prizeInfo") === utcMonth() ? toBoard() : prizeInfo(toBoard));
   if (store.get("br.onboard") === "prize") { store.set("br.onboard", "done"); if (rewardsShown()) prizeInfo(toBoard); }
   else notifyNudge();
@@ -615,11 +622,41 @@ function howToPlay() {
 
 // Leaderboards: most online wins today / this month (server days are UTC). Top 50, my row highlighted,
 // my own rank underneath when I'm outside the top 50.
+const contestDate = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+// Prize contest page (user, 2026-12-05), e.g. "iPhone race": online wins between store_config.contest.from and .to
+// (server period "contest"). Opened from the phone chip in the menu and the race button on the leaderboard.
+function raceScreen() {
+  if (!store.get("br.name")) { location.hash = ""; return; }
+  const c = storeConfig().contest;
+  if (!c) { location.hash = "#menu"; return; }
+  app.innerHTML = `${header(backBtn)}
+  <div class="stage leaders race">
+    <img class="race-phone" src="img/prize-phone.png" alt="">
+    <div class="phase">${esc(c.tab)}</div>
+    ${c.to ? `<p class="hint race-date">${t("contestUntil", { date: contestDate(c.to) })}</p>` : ""}
+    ${c.banner ? `<div class="prize-banner">${ICON.trophy}<span>${esc(c.banner)}</span></div>` : ""}
+    <div id="lb"><p class="hint">${t("loading")}</p></div>
+    <p class="hint small"><a href="${LEGAL.rules}" target="_blank" rel="noopener">${t("rules")}</a></p>
+  </div>`;
+  bindBack();
+  const box = app.querySelector("#lb");
+  if (!serverOn()) { box.innerHTML = `<p class="hint">${t("lbOffline")}</p>`; return; }
+  const row = (x, me) => `<li class="${me ? "me" : ""}"><span class="rank">${x.rank}</span><span class="nm">${esc(x.name)}${streakTag(x.streak)}</span><b>${x.wins}</b></li>`;
+  rpc("leaderboard", { p_period: "contest" }).then(r => {
+    if (!app.contains(box)) return;
+    box.innerHTML = r.top.length
+      ? `<ol class="board lb">${r.top.map(x => row(x, x.me)).join("")}</ol>
+         ${r.me && !r.top.some(x => x.me) ? `<ol class="board lb mine">${row({ ...r.me, name: store.get("br.name"), streak: PROFILE.streak }, true)}</ol>` : ""}`
+      : `<p class="hint">${t("lbEmptyContest")}</p>`;
+    if (!r.me) box.insertAdjacentHTML("beforeend", `<p class="hint small">${t("lbHow")}</p>`);
+  }).catch(() => { if (app.contains(box)) box.innerHTML = `<p class="err">${t("serverErr")}</p>`; });
+}
+
 function leaderboard() {
   if (!store.get("br.name")) { location.hash = ""; return; }
   const contest = storeConfig().contest;   // prize contest tab (admin setting), e.g. "iPhone race"
-  let period = ["month", "contest"].includes(store.get("br.lbPeriod")) ? store.get("br.lbPeriod") : "day";
-  if (period === "contest" && !contest) period = "month";
+  let period = store.get("br.lbPeriod") === "month" ? "month" : "day";
   let who = store.get("br.lbWho") === "friends" ? "friends" : "all";   // Everyone | Friends (me + people I added by ID)
   app.innerHTML = `${header(backBtn)}
   <div class="stage leaders">
@@ -635,8 +672,9 @@ function leaderboard() {
       <p class="hint small" id="fmsg"></p>
       <div id="freqs"></div>
     </div>
-    <div class="contest-banner prize-banner" hidden>${ICON.trophy}<span>${esc(contest?.banner || "")}</span></div>
-    <div class="seg" id="lbtabs">${[["day", t("lbToday")], ["month", t("lbMonth")], ...(contest ? [["contest", esc(contest.tab)]] : [])].map(([v, l]) =>
+    ${contest ? `<div class="seg contest-seg"><button type="button" id="lbcontest"><img src="img/prize-phone.png" alt=""><span>${esc(contest.tab)}</span>${
+      contest.to ? `<small>${t("contestUntil", { date: contestDate(contest.to) })}</small>` : ""}</button></div>` : ""}
+    <div class="seg" id="lbtabs">${[["day", t("lbToday")], ["month", t("lbMonth")]].map(([v, l]) =>
       `<button type="button" data-p="${v}">${l}</button>`).join("")}</div>
     <div id="lb"></div>
   </div>`;
@@ -645,11 +683,9 @@ function leaderboard() {
   let seq = 0;
   const load = async () => {
     app.querySelectorAll("#lbtabs button").forEach(b => b.classList.toggle("on", b.dataset.p === period));
+    const cs = app.querySelector(".contest-seg"); if (cs) cs.hidden = who === "friends";
     app.querySelectorAll("#lbwho button").forEach(b => b.classList.toggle("on", b.dataset.w === who));
-    const pb = app.querySelector(".prize-banner:not(.contest-banner)"), cb = app.querySelector(".contest-banner");
-    const showContest = !!contest && period === "contest";
-    pb.hidden = who === "friends" || pb.hasAttribute("data-off") || showContest;
-    cb.hidden = !showContest || !contest.banner;
+    const pb = app.querySelector(".prize-banner"); pb.hidden = who === "friends" || pb.hasAttribute("data-off");
     // Admin switch store_config.leaderboard = "hidden": Everyone shows only last month's top 3 (no live ranking).
     const hiddenBoard = who === "all" && storeConfig().leaderboard === "hidden";
     app.querySelector("#lbtabs").style.display = hiddenBoard ? "none" : "";
@@ -664,7 +700,7 @@ function leaderboard() {
         if (!PROFILE.publicId) await refreshProfile();
         const idEl = app.querySelector("#myid"); if (idEl) idEl.textContent = idText(PROFILE.publicId);
         loadRequests();
-        const r = await rpc("friends_board", { p_period: period === "contest" ? "month" : period });
+        const r = await rpc("friends_board", { p_period: period });
         if (mine !== seq || !app.contains(box)) return;
         const rows = r.rows || [];
         box.innerHTML = `<ol class="board lb friends">${rows.map(x => row(x, x.me, !x.me)).join("")}</ol>
@@ -683,11 +719,13 @@ function leaderboard() {
         box.innerHTML = r.top.length
           ? `<ol class="board lb">${r.top.map(x => row(x, x.me)).join("")}</ol>
              ${r.me && !r.top.some(x => x.me) ? `<ol class="board lb mine">${row({ ...r.me, name: store.get("br.name"), streak: PROFILE.streak }, true)}</ol>` : ""}`
-          : `<p class="hint">${t(period === "day" ? "lbEmptyDay" : period === "contest" ? "lbEmptyContest" : "lbEmptyMonth")}</p>`;
+          : `<p class="hint">${t(period === "day" ? "lbEmptyDay" : "lbEmptyMonth")}</p>`;
         if (!r.me) box.insertAdjacentHTML("beforeend", `<p class="hint small">${t("lbHow")}</p>`);
       }
     } catch { if (mine === seq && app.contains(box)) box.innerHTML = `<p class="err">${t("serverErr")}</p>`; }
   };
+  const cbtn = app.querySelector("#lbcontest");
+  if (cbtn) cbtn.onclick = () => { location.hash = "#race"; };   // the prize contest has its own page
   app.querySelector("#lbtabs").onclick = e => { const b = e.target.closest("[data-p]"); if (!b || b.dataset.p === period) return;
     period = b.dataset.p; store.set("br.lbPeriod", period); load(); };
   app.querySelector("#lbwho").onclick = e => { const b = e.target.closest("[data-w]"); if (!b || b.dataset.w === who) return;

@@ -563,6 +563,9 @@ html[data-layout=full] .arena-stage .view canvas.fx{left:0;transform:translateY(
 
 /* In-app friend request alerts: number on the trophy chip + a pop-up message on the main menu */
 .lb-chip{position:relative}
+.prize-chip[hidden]{display:none}
+.prize-chip{width:46px;height:38px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.prize-chip img{height:24px;width:auto;display:block}
 .badge-n{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;
   font:700 11px/18px var(--body);font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--bg)}
 .req-pop{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);z-index:55;max-width:calc(100% - 32px);
@@ -616,3 +619,11 @@ a.soon-ios{text-decoration:none;color:inherit;cursor:pointer}
 .legal-links{display:flex;gap:10px;margin-top:10px}
 .legal-link{flex:1;text-align:center;padding:10px 8px;border-radius:10px;background:rgba(255,255,255,.08);color:var(--ink);font:600 13px var(--body);text-decoration:none}
 .leaders .phase.small{font-size:15px;margin:6px 0 2px;color:var(--gold, #F2C14E)}
+
+/* Prize contest button on the leaderboard (user, 2026-12-05): own row between Everyone|Friends and Today|This month. */
+.contest-seg[hidden]{display:none}
+#lbcontest{flex:1;display:flex;align-items:center;justify-content:center;gap:10px}
+#lbcontest img{height:24px;width:auto}
+#lbcontest small{opacity:.75;font-size:12px}
+.race .race-phone{height:72px;width:auto;display:block;margin:0 auto 6px}
+.race .race-date{margin:-4px 0 10px}

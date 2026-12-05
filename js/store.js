@@ -48,7 +48,7 @@ function clean(raw) {
     showTimes: raw.showTimes && typeof raw.showTimes === "object" ? raw.showTimes : null,   // memorize seconds per level
     // Prize contest (admin setting, user 2026-12-05): {on, from, to, tab, banner}. On → the leaderboard gets an extra tab
     // (server period "contest" = online wins between from and to, Qatar dates) with the banner text above it.
-    contest: raw.contest?.on && str(raw.contest.tab) ? { tab: str(raw.contest.tab), banner: str(raw.contest.banner) || "" } : null,
+    contest: raw.contest?.on && str(raw.contest.tab) ? { tab: str(raw.contest.tab), banner: str(raw.contest.banner) || "", to: str(raw.contest.to) || "" } : null,
   };
 }
 
