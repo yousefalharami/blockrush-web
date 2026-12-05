@@ -1,7 +1,7 @@
 // Bots (user, 2026-11-28): fill Online rooms that are short of players, so ad traffic never waits in an empty room.
 // They look like normal players (names, island themes, sometimes a streak), never quick-chat, build at human speed
 // and play at mixed skill — they can win. They have no account, so they never reach a leaderboard or the monthly
-// prize, and a real player's win only counts on the server when ≥ 2 real players were charged (award_win).
+// prize; a real player's win against bots counts (award_win, user 2026-12-01).
 // The host phone runs them (host.js); the Rules page says online matches may include computer-controlled players.
 import { N, toLayers, givenCells } from "./voxel.js";
 
@@ -30,7 +30,7 @@ export function newBot(takenNames, styles) {
     id: "~" + Math.random().toString(36).slice(2, 10),
     name: Math.random() < .6 ? handle() : pick(free.length ? free : NAMES),
     style: Math.random() < .55 ? pick(styles) : null,
-    streak: Math.random() < .15 ? 2 + Math.floor(Math.random() * 3) : 0,
+    streak: 0,   // no win streak on bots (user, 2026-12-05)
     skill: r < .35 ? "strong" : r < .75 ? "avg" : "weak",
   };
 }
