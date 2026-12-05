@@ -46,6 +46,9 @@ function clean(raw) {
     // Build seconds per shape level (admin setting), e.g. {"very easy": 10, "easy": 20, "medium": 30, "hard": 40}.
     buildTimes: raw.buildTimes && typeof raw.buildTimes === "object" ? raw.buildTimes : null,
     showTimes: raw.showTimes && typeof raw.showTimes === "object" ? raw.showTimes : null,   // memorize seconds per level
+    // Prize contest (admin setting, user 2026-12-05): {on, from, to, tab, banner}. On → the leaderboard gets an extra tab
+    // (server period "contest" = online wins between from and to, Qatar dates) with the banner text above it.
+    contest: raw.contest?.on && str(raw.contest.tab) ? { tab: str(raw.contest.tab), banner: str(raw.contest.banner) || "" } : null,
   };
 }
 

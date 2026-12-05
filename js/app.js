@@ -401,6 +401,31 @@ function webFooter() {
 
 // Title screen: opens automatically on launch; the main menu's back button returns here.
 // Your name is entered here (remembered), then PLAY → main menu.
+// Messages from the server (user, 2026-12-05): to everyone or to one player by ID (table public.messages, sent by Claude
+// with SQL). Each shows once, never mid-match or on the title screen; the server remembers it was read.
+let msgBusy = false;
+async function messagesPopup(tries = 0) {
+  if (msgBusy || !serverOn()) return;
+  const busy = () => !store.get("br.name") || document.querySelector(".store") || app.querySelector(".title-screen") || (S.state && S.state.phase !== "lobby" && S.state.phase !== "over");
+  if (busy()) { if (tries < 40) setTimeout(() => messagesPopup(tries + 1), 4000); return; }
+  msgBusy = true;
+  let list; try { list = await rpc("my_messages"); } catch { msgBusy = false; return; }
+  const next = () => {
+    const m = (list || []).shift(); if (!m) { msgBusy = false; return; }
+    if (busy()) { list.unshift(m); return setTimeout(next, 4000); }
+    const el = document.createElement("div"); el.className = "store prize-pop msg-pop";
+    el.innerHTML = `<div class="store-card" role="dialog" aria-modal="true">
+      <div class="phase">${esc(m.title)}</div>
+      <p class="hint">${esc(m.body).replace(/\n/g, "<br>")}</p>
+      ${m.link ? `<a class="btn wide" id="msglink" href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.button || t("ok"))}</a>
+        <button class="btn ghost wide" id="msgok">${t("close")}</button>` : `<button class="btn wide" id="msgok">${esc(m.button || t("ok"))}</button>`}</div>`;
+    document.body.appendChild(el); play("board");
+    rpc("message_read", { p_id: m.id }).catch(() => {});
+    el.onclick = e => { if (e.target.closest("#msgok, #msglink")) { el.remove(); setTimeout(next, 600); } };
+  };
+  next();
+}
+
 function titleScreen() {
   app.innerHTML = `${header("", false)}
   <div class="title-screen">
@@ -417,6 +442,7 @@ function titleScreen() {
     const n = input.value.trim();
     if (!n) { input.classList.remove("shake"); void input.offsetWidth; input.classList.add("shake"); input.focus(); return; }
     store.set("br.name", n); if (booted) syncName(); location.hash = "#menu";
+    maybeAskNotifications();   // iPhone "Allow notifications?" right after the name (user, 2026-12-05; was after the first game)
   };
   app.querySelector("#play").onclick = go;
   input.onkeydown = e => { if (e.key === "Enter") go(); };
@@ -591,7 +617,9 @@ function howToPlay() {
 // my own rank underneath when I'm outside the top 50.
 function leaderboard() {
   if (!store.get("br.name")) { location.hash = ""; return; }
-  let period = store.get("br.lbPeriod") === "month" ? "month" : "day";
+  const contest = storeConfig().contest;   // prize contest tab (admin setting), e.g. "iPhone race"
+  let period = ["month", "contest"].includes(store.get("br.lbPeriod")) ? store.get("br.lbPeriod") : "day";
+  if (period === "contest" && !contest) period = "month";
   let who = store.get("br.lbWho") === "friends" ? "friends" : "all";   // Everyone | Friends (me + people I added by ID)
   app.innerHTML = `${header(backBtn)}
   <div class="stage leaders">
@@ -607,7 +635,8 @@ function leaderboard() {
       <p class="hint small" id="fmsg"></p>
       <div id="freqs"></div>
     </div>
-    <div class="seg" id="lbtabs">${[["day", t("lbToday")], ["month", t("lbMonth")]].map(([v, l]) =>
+    <div class="contest-banner prize-banner" hidden>${ICON.trophy}<span>${esc(contest?.banner || "")}</span></div>
+    <div class="seg" id="lbtabs">${[["day", t("lbToday")], ["month", t("lbMonth")], ...(contest ? [["contest", esc(contest.tab)]] : [])].map(([v, l]) =>
       `<button type="button" data-p="${v}">${l}</button>`).join("")}</div>
     <div id="lb"></div>
   </div>`;
@@ -617,7 +646,10 @@ function leaderboard() {
   const load = async () => {
     app.querySelectorAll("#lbtabs button").forEach(b => b.classList.toggle("on", b.dataset.p === period));
     app.querySelectorAll("#lbwho button").forEach(b => b.classList.toggle("on", b.dataset.w === who));
-    const pb = app.querySelector(".prize-banner"); pb.hidden = who === "friends" || pb.hasAttribute("data-off");
+    const pb = app.querySelector(".prize-banner:not(.contest-banner)"), cb = app.querySelector(".contest-banner");
+    const showContest = !!contest && period === "contest";
+    pb.hidden = who === "friends" || pb.hasAttribute("data-off") || showContest;
+    cb.hidden = !showContest || !contest.banner;
     // Admin switch store_config.leaderboard = "hidden": Everyone shows only last month's top 3 (no live ranking).
     const hiddenBoard = who === "all" && storeConfig().leaderboard === "hidden";
     app.querySelector("#lbtabs").style.display = hiddenBoard ? "none" : "";
@@ -632,7 +664,7 @@ function leaderboard() {
         if (!PROFILE.publicId) await refreshProfile();
         const idEl = app.querySelector("#myid"); if (idEl) idEl.textContent = idText(PROFILE.publicId);
         loadRequests();
-        const r = await rpc("friends_board", { p_period: period });
+        const r = await rpc("friends_board", { p_period: period === "contest" ? "month" : period });
         if (mine !== seq || !app.contains(box)) return;
         const rows = r.rows || [];
         box.innerHTML = `<ol class="board lb friends">${rows.map(x => row(x, x.me, !x.me)).join("")}</ol>
@@ -651,7 +683,7 @@ function leaderboard() {
         box.innerHTML = r.top.length
           ? `<ol class="board lb">${r.top.map(x => row(x, x.me)).join("")}</ol>
              ${r.me && !r.top.some(x => x.me) ? `<ol class="board lb mine">${row({ ...r.me, name: store.get("br.name"), streak: PROFILE.streak }, true)}</ol>` : ""}`
-          : `<p class="hint">${t(period === "day" ? "lbEmptyDay" : "lbEmptyMonth")}</p>`;
+          : `<p class="hint">${t(period === "day" ? "lbEmptyDay" : period === "contest" ? "lbEmptyContest" : "lbEmptyMonth")}</p>`;
         if (!r.me) box.insertAdjacentHTML("beforeend", `<p class="hint small">${t("lbHow")}</p>`);
       }
     } catch { if (mine === seq && app.contains(box)) box.innerHTML = `<p class="err">${t("serverErr")}</p>`; }
@@ -1692,6 +1724,10 @@ function submit() {
   const doneAt = S.lastEdit && S.buildStart ? S.lastEdit - S.buildStart : null;
   S.lastSubmit = { t: "submit", from: selfId, round: S.state.round, layers: toLayers(S.build), doneAt };
   S.net.send(S.lastSubmit);
+  // Fair play (user, 2026-12-05): online rounds also go to the server, which scores the build itself (for the prize review).
+  if (serverOn() && transportName() === "supabase" && S.state.settings.room?.online && S.state.targetId)
+    rpc("match_round", { p_match: matchKey(S.state), p_round: S.state.round, p_shape: S.state.targetId,
+      p_build: S.build.map(c => (c ? canonKey(c) : ".")).join("") }).catch(() => {});
   lockBuilder();
 }
 function lockBuilder() {
@@ -1865,10 +1901,11 @@ setupNotifications(); pingFriends();   // reminders re-planned; friends hear I'm
 joinPresence();   // counts me in "players online"
 initIap();        // iOS app: load App Store products; verifies any purchase left unfinished last time
 winnersPopup();   // once a month: last month's top 3
+messagesPopup();  // server messages (everyone / just me)
 onPlayersOnline(n => { const el = document.getElementById("onlineN"); if (el) el.textContent = shownOnline(n); });
 addEventListener("visibilitychange", () => {
   if (document.hidden) return;
-  syncTime(); loadStoreConfig().then(checkVersion); winnersPopup(); refreshProfile(); setupNotifications(); pingFriends(); if (location.hash === "#menu") checkFriendRequests();   // app reopened
+  syncTime(); loadStoreConfig().then(checkVersion); winnersPopup(); messagesPopup(); refreshProfile(); setupNotifications(); pingFriends(); if (location.hash === "#menu") checkFriendRequests();   // app reopened
   if (S.net && !S.host && S.hello) { S.lastStateAt = Date.now(); S.net.send(S.hello()); }   // back in the room: host refreshes (or re-adds) me
 });
 booted = true;
