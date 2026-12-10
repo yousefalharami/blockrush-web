@@ -497,6 +497,7 @@ function mainMenu() {
   app.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { location.hash = b.dataset.go; });
   app.querySelector("#back").onclick = () => { location.hash = ""; };   // back to the title screen
   app.querySelector("#chbtn").onclick = openChallenges;
+  menuHighlight();
   if (webOpen && gamesLeft() < 1 && !webDoneShown) { webDoneShown = true; outOfGames(); }   // after the day's free game, once per visit
   const toBoard = () => { location.hash = "#leaders"; };
   app.querySelector("#prizebtn").onclick = () => { location.hash = "#race"; };
@@ -1291,11 +1292,20 @@ function migrateTick() {
 }
 
 /* ---------- purchases ---------- */
+// Main menu: one button gets an animated border, all from the server (store_config.highlight) — no app update needed.
+function menuHighlight() {
+  const h = storeConfig().highlight, sel = { online: '[data-go="#online"]', private: '[data-go="#local"]', challenges: "#chbtn", howto: '[data-go="#howto"]' }[h.button];
+  const b = sel && document.querySelector(`.stage.menu ${sel}`);
+  if (!b) return;
+  b.classList.add("hl", "hl-" + h.style);
+  const v = { "--hl-border": h.border, "--hl-glow": h.glow, "--hl-shine": h.shine, "--hl-c1": h.colors[0], "--hl-c2": h.colors[1], "--hl-c3": h.colors[2], "--hl-speed": h.speed + "s" };
+  for (const k in v) b.style.setProperty(k, v[k]);
+}
 // Store buttons → Apple's purchase sheet (iOS app). The server verifies with Apple and credits the player; the
 // "credited" event then shows the result. On the web there's nothing to buy yet.
 const LEGAL = { terms: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
-                rules: "https://yousefalharami.github.io/block-rush/support.html#rules",
-                privacy: "https://yousefalharami.github.io/block-rush/privacy.html" };
+                rules: "https://blockrushonline.com/support.html#rules",
+                privacy: "https://blockrushonline.com/privacy.html" };
 async function buyPack(opt, el) {
   const msg = el.querySelector("#buy-msg"), show = (k, color = "") => { msg.hidden = false; msg.textContent = t(k); msg.style.color = color; };
   if (!iapAvailable()) return show("buyInApp");

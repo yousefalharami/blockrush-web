@@ -9,7 +9,8 @@ import { serverOn, select } from "./server.js";
 
 const DEFAULTS = {
   version: 1, freePerDay: 2, banner: null, note: "", onlineBase: 0, minVersion: "0", latestVersion: "0", appStoreUrl: "",
-  bots: { on: true, rooms: 2, perfect: [.75, .65, .18], mix: [.25, .5, .25], score: [92, 82, 68] }, leaderboard: "live", rooms: { max: 6, min: 5 }, buildTimes: null, showTimes: null,
+  bots: { on: true, rooms: 2, perfect: [.75, .65, .18], mix: [.25, .5, .25], score: [92, 82, 68] }, leaderboard: "live", rooms: { max: 6, min: 5 },
+  highlight: { button: "online", style: "sweep", border: "#fff", glow: "rgba(255,255,255,.35)", shine: "rgba(255,255,255,.7)", colors: ["#fff", "#C2335A", "#7A1230"], speed: 1.4 }, buildTimes: null, showTimes: null,
   packs: [
     { id: "games_5", type: "games", games: 4, title: "4 games", price: "$0.99" },
     { id: "games_15", type: "games", games: 15, title: "15 games", price: "$2.99" },
@@ -45,6 +46,9 @@ function clean(raw) {
             mix: Array.isArray(raw.bots?.mix) && raw.bots.mix.length === 3 && raw.bots.mix.every(n => n >= 0 && n <= 1) ? raw.bots.mix : DEFAULTS.bots.mix,
             score: Array.isArray(raw.bots?.score) && raw.bots.score.length === 3 && raw.bots.score.every(n => n >= 0 && n <= 100) ? raw.bots.score : DEFAULTS.bots.score },
     leaderboard: raw.leaderboard === "hidden" ? "hidden" : "live",
+    // Main-menu button highlight (admin setting): {button: online|private|challenges|howto|none, style: sweep|spin|pulse|glow,
+    // border, glow, shine, colors: [3 for spin], speed (seconds)}. Colours: #hex or rgb()/rgba() only.
+    highlight: highlightOf(raw.highlight),
     // Online room size (admin setting): up to `max` players, a match needs `min` to start (user, 2026-11-29: 6 / 5).
     rooms: Number.isInteger(raw.rooms?.max) && raw.rooms.max >= 2 && raw.rooms.max <= 16
       ? { max: raw.rooms.max, min: Number.isInteger(raw.rooms.min) ? Math.max(2, Math.min(raw.rooms.max, raw.rooms.min)) : raw.rooms.max } : DEFAULTS.rooms,
@@ -60,6 +64,18 @@ function clean(raw) {
 }
 
 let current = (() => { try { return clean(JSON.parse(localStorage.getItem(CACHE))); } catch { return null; } })() || DEFAULTS;
+const COLOR_RE = /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(,\s*[\d.]+\s*)?\))$/i;
+const colorOf = (c, d) => typeof c === "string" && COLOR_RE.test(c.trim()) ? c.trim() : d;
+function highlightOf(h) {
+  const d = DEFAULTS.highlight;
+  if (!h || typeof h !== "object") return d;
+  const cols = Array.isArray(h.colors) ? h.colors : [];
+  return { button: ["online", "private", "challenges", "howto", "none"].includes(h.button) ? h.button : d.button,
+           style: ["sweep", "spin", "pulse", "glow"].includes(h.style) ? h.style : d.style,
+           border: colorOf(h.border, d.border), glow: colorOf(h.glow, d.glow), shine: colorOf(h.shine, d.shine),
+           colors: [0, 1, 2].map(i => colorOf(cols[i], d.colors[i])),
+           speed: typeof h.speed === "number" && h.speed >= .3 && h.speed <= 20 ? h.speed : d.speed };
+}
 export const storeConfig = () => current;
 // The Online room for a new room: { max, min } from the server (store_config.rooms).
 export const onlineRoom = () => current.rooms || DEFAULTS.rooms;

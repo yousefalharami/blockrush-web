@@ -639,3 +639,22 @@ a.soon-ios{text-decoration:none;color:inherit;cursor:pointer}
 .race .board.lb.mine .rank{color:var(--accent)}
 .race .board.lb li{flex:none}
 .race .phase{font-size:21px}
+/* Main menu highlight (admin setting store_config.highlight, see store.js): one menu button gets an animated border.
+   Styles: sweep (white border + light streak), spin (turning colour border), pulse (ring), glow (still). Colours and
+   speed come from the server as CSS variables set on the button. */
+@property --hl-a{syntax:"<angle>";inherits:false;initial-value:0deg}
+.btn.hl{--hl-border:#fff;--hl-glow:rgba(255,255,255,.35);--hl-shine:rgba(255,255,255,.7);--hl-speed:1.4s;
+  --hl-c1:#fff;--hl-c2:#C2335A;--hl-c3:#7A1230;position:relative;overflow:hidden;border:3px solid var(--hl-border);
+  background:var(--accent);box-shadow:0 0 14px var(--hl-glow)}
+.btn.hl-sweep::after{content:"";position:absolute;top:-20%;bottom:-20%;width:40%;left:-60%;transform:skewX(-20deg);
+  background:linear-gradient(90deg,transparent,var(--hl-shine),transparent);animation:hl-shine var(--hl-speed) ease-in-out infinite;pointer-events:none}
+@keyframes hl-shine{0%,40%{left:-60%}100%{left:130%}}
+.btn.hl-spin{border-color:transparent;overflow:visible;
+  background:linear-gradient(var(--accent),var(--accent)) padding-box,
+             conic-gradient(from var(--hl-a),var(--hl-c1),var(--hl-c2),var(--hl-c3),var(--hl-c1),var(--hl-c2),var(--hl-c1)) border-box;
+  box-shadow:0 0 18px var(--hl-glow);animation:hl-spin var(--hl-speed) linear infinite}
+@keyframes hl-spin{to{--hl-a:360deg}}
+.btn.hl-pulse{overflow:visible;animation:hl-pulse var(--hl-speed) ease-out infinite}
+@keyframes hl-pulse{0%{box-shadow:0 0 0 0 var(--hl-glow)}70%,100%{box-shadow:0 0 0 12px transparent}}
+.btn.hl-glow{overflow:visible;box-shadow:0 0 0 3px var(--accent),0 0 22px var(--hl-glow)}
+@media (prefers-reduced-motion:reduce){.btn.hl,.btn.hl::after{animation:none!important}}

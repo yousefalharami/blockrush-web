@@ -43,6 +43,6 @@ export const CONFIG = {
   // Supabase project + publishable key (safe to ship). Empty = dev relay + on-device counts only.
   SUPABASE_URL: "https://ejnqoxorlnrwgqfyxacv.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_Tt6w0vMKUu3Z1RdOdr2LUw_j0SkhG1t",
-  APP_VERSION: "1.0.6",        // bump with every App Store release (and Xcode MARKETING_VERSION); checked against the server's minVersion
+  APP_VERSION: "1.0.7",        // bump with every App Store release (and Xcode MARKETING_VERSION); checked against the server's minVersion
   ROOM_HEARTBEAT_MS: 10_000,   // host refreshes its room in the server list (Open rooms) this often
 };
