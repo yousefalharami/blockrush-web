@@ -275,7 +275,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   let botTimers = [], fillTimer = null, botTarget = 0;
   const later = (f, ms) => { botTimers.push(setTimeout(f, ms)); };
   const clearBots = () => { botTimers.forEach(clearTimeout); botTimers = []; };
-  function addBot(b = newBot(new Set([...players.values()].map(p => p.name.toLowerCase())), STYLES)) {
+  function addBot(b = newBot(new Set([...players.values()].map(p => p.name.toLowerCase())), STYLES, storeConfig().bots.mix)) {
     players.set(b.id, { ...b, alive: true, lastSeen: Date.now() });
     if (!quiz) quizNext();
   }
@@ -307,7 +307,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
     const target = builds.get(targetId), r = round, g = game;
     for (const b of bots()) {
       if (!b.alive) continue;
-      const plan = botRound(target.vox, target.tier, b.skill, storeConfig().bots.perfect); b.plan = plan;
+      const plan = botRound(target.vox, target.tier, b.skill, storeConfig().bots.perfect, storeConfig().bots.score); b.plan = plan;
       plan.doneMs = Math.round(buildMs * plan.doneFrac);
       for (let ms = 1200 + Math.random() * 800; ms < buildMs; ms += 1400 + Math.random() * 600) {
         if (ms < elapsed) continue;
@@ -386,7 +386,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   if (resume) resumeFrom(resume);
   else if (online() && Array.isArray(settings.room.bots)) {   // a shared bot room I took (take_bot_room): its bots, as listed
     settings.room.bots.forEach((x, i) => {
-      const b = { ...newBot(new Set(), STYLES), name: String(x.name || "").slice(0, 16) || newBot(new Set(), STYLES).name,
+      const b = { ...newBot(new Set(), STYLES, storeConfig().bots.mix), name: String(x.name || "").slice(0, 16) || newBot(new Set(), STYLES).name,
                   style: STYLES.includes(x.style) ? x.style : null, skill: ["strong", "avg", "weak"].includes(x.skill) ? x.skill : "avg",
                   streak: Math.max(0, Math.min(9, +x.streak || 0)) };
       if (i === 0) settings.room.owner = b.id;

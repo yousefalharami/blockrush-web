@@ -144,6 +144,14 @@ const onStoreLoaded = () => { document.querySelectorAll(".games-n").forEach(e =>
 // contest tab of the leaderboard. Picture has no Apple logo (Apple trademark rules).
 function contestChip() {
   const el = document.querySelector("#prizebtn"); if (el) el.hidden = !storeConfig().contest;
+  raceIntro();
+}
+// Every player's first visit to the menu while a race is on opens the race page once (user, 2026-12-08).
+// Remembered per race (its end date), so a later race shows again.
+function raceIntro() {
+  const c = storeConfig().contest;
+  if (!c || location.hash !== "#menu" || store.get("br.raceSeen") === (c.to || c.tab) || document.querySelector(".store")) return false;
+  store.set("br.raceSeen", c.to || c.tab); location.hash = "#race"; return true;
 }
 
 // Store sheet, built from the remote store config (www/config/store.json). Real purchases arrive with the
@@ -420,14 +428,30 @@ async function messagesPopup(tries = 0) {
     const m = (list || []).shift(); if (!m) { msgBusy = false; return; }
     if (busy()) { list.unshift(m); return setTimeout(next, 4000); }
     const el = document.createElement("div"); el.className = "store prize-pop msg-pop";
+    // A message with a reply box (e.g. "your phone or email") stays until answered: Later shows it again next time.
     el.innerHTML = `<div class="store-card" role="dialog" aria-modal="true">
       <div class="phase">${esc(m.title)}</div>
       <p class="hint">${esc(m.body).replace(/\n/g, "<br>")}</p>
-      ${m.link ? `<a class="btn wide" id="msglink" href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.button || t("ok"))}</a>
+      ${m.reply ? `<textarea id="msgtext" class="msg-reply" maxlength="1000" rows="3" placeholder="${esc(m.reply)}"></textarea>
+        <p class="err small" id="msgerr" hidden></p>
+        <button class="btn wide" id="msgsend">${esc(m.button || t("send"))}</button>
+        <button class="btn ghost wide" id="msglater">${t("later")}</button>`
+      : m.link ? `<a class="btn wide" id="msglink" href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.button || t("ok"))}</a>
         <button class="btn ghost wide" id="msgok">${t("close")}</button>` : `<button class="btn wide" id="msgok">${esc(m.button || t("ok"))}</button>`}</div>`;
     document.body.appendChild(el); play("board");
-    rpc("message_read", { p_id: m.id }).catch(() => {});
-    el.onclick = e => { if (e.target.closest("#msgok, #msglink")) { el.remove(); setTimeout(next, 600); } };
+    const done = () => { el.remove(); setTimeout(next, 600); };
+    if (!m.reply) rpc("message_read", { p_id: m.id }).catch(() => {});
+    el.onclick = async e => {
+      if (e.target.closest("#msgok, #msglink, #msglater")) return done();
+      const send = e.target.closest("#msgsend"); if (!send) return;
+      const txt = el.querySelector("#msgtext").value.trim(), err = el.querySelector("#msgerr");
+      if (!txt) { el.querySelector("#msgtext").focus(); return; }
+      send.disabled = true;
+      let ok = false; try { ok = await rpc("message_reply", { p_id: m.id, p_text: txt }); } catch {}
+      if (!ok) { send.disabled = false; err.textContent = t("serverErr"); err.hidden = false; return; }
+      rpc("message_read", { p_id: m.id }).catch(() => {});
+      toast(t("replySent")); done();
+    };
   };
   next();
 }
@@ -477,8 +501,8 @@ function mainMenu() {
   const toBoard = () => { location.hash = "#leaders"; };
   app.querySelector("#prizebtn").onclick = () => { location.hash = "#race"; };
   app.querySelector("#lbbtn").onclick = () => (!rewardsShown() || store.get("br.prizeInfo") === utcMonth() ? toBoard() : prizeInfo(toBoard));
-  if (store.get("br.onboard") === "prize") { store.set("br.onboard", "done"); if (rewardsShown()) prizeInfo(toBoard); }
-  else notifyNudge();
+  if (store.get("br.onboard") === "prize") { store.set("br.onboard", "done"); if (!raceIntro() && rewardsShown()) prizeInfo(toBoard); }
+  else if (!raceIntro()) notifyNudge();
   checkFriendRequests();
 }
 
@@ -637,17 +661,33 @@ function raceScreen() {
     ${c.to ? `<p class="hint race-date">${t("contestUntil", { date: contestDate(c.to) })}</p>` : ""}
     ${c.banner ? `<div class="prize-banner">${ICON.trophy}<span>${esc(c.banner)}</span></div>` : ""}
     <div id="lb"><p class="hint">${t("loading")}</p></div>
+    <div class="race-goal" hidden>
+      <div class="race-goal-n"></div>
+      <div class="bar"><i></i></div>
+      <p class="hint small race-goal-hint"></p>
+      <button class="btn ghost wide" id="raceinvite">${ICON.share}<span>${t("inviteFriends")}</span></button>
+    </div>
     <p class="hint small"><a href="${LEGAL.rules}" target="_blank" rel="noopener">${t("rules")}</a></p>
   </div>`;
   bindBack();
   const box = app.querySelector("#lb");
+  // Players with a win vs the goal (user, 2026-12-07: the race needs ~1,000 players, see rules) + invite friends.
+  app.querySelector("#raceinvite").onclick = () => shareText(t("raceInviteText", { prize: c.tab }), t("linkCopied"));
+  if (serverOn() && c.showGoal) rpc("contest_progress").then(p => {
+    const g = app.querySelector(".race-goal"); if (!g || !p?.goal) return;
+    g.querySelector(".race-goal-n").innerHTML = t("raceGoal", { n: `<b>${p.players.toLocaleString("en")}</b>`, goal: p.goal.toLocaleString("en") });
+    g.querySelector(".race-goal-hint").textContent = t("raceGoalHint", { goal: p.goal.toLocaleString("en") });
+    g.querySelector(".bar i").style.width = Math.min(100, 100 * p.players / p.goal) + "%";
+    g.hidden = false;
+  }).catch(() => {});
   if (!serverOn()) { box.innerHTML = `<p class="hint">${t("lbOffline")}</p>`; return; }
   const row = (x, me) => `<li class="${me ? "me" : ""}"><span class="rank">${x.rank}</span><span class="nm">${esc(x.name)}${streakTag(x.streak)}</span><b>${x.wins}</b></li>`;
+  // Race page shows the top 10 only (+ my row), compact, so the progress bar stays in view (user, 2026-12-08).
   rpc("leaderboard", { p_period: "contest" }).then(r => {
     if (!app.contains(box)) return;
     box.innerHTML = r.top.length
-      ? `<ol class="board lb">${r.top.map(x => row(x, x.me)).join("")}</ol>
-         ${r.me && !r.top.some(x => x.me) ? `<ol class="board lb mine">${row({ ...r.me, name: store.get("br.name"), streak: PROFILE.streak }, true)}</ol>` : ""}`
+      ? `<ol class="board lb">${r.top.slice(0, 10).map(x => row(x, x.me)).join("")}</ol>
+         ${r.me && !r.top.slice(0, 10).some(x => x.me) ? `<ol class="board lb mine">${row({ ...r.me, name: store.get("br.name"), streak: PROFILE.streak }, true)}</ol>` : ""}`
       : `<p class="hint">${t("lbEmptyContest")}</p>`;
     if (!r.me) box.insertAdjacentHTML("beforeend", `<p class="hint small">${t("lbHow")}</p>`);
   }).catch(() => { if (app.contains(box)) box.innerHTML = `<p class="err">${t("serverErr")}</p>`; });
@@ -1313,7 +1353,9 @@ function onSay(m, local = false) {
   play("button");
   showSays();
   setTimeout(showSays, SAY_MS + 50);
-  if (S.state.phase === "over") toast(`<b>${esc(who.name)}</b> ${esc(t(PHRASES[m.i]))}`);
+  const line = `<b>${esc(who.name)}</b> ${esc(t(PHRASES[m.i]))}`;
+  if (S.state.phase === "over") toast(line);
+  else if (S.state.phase !== "lobby") feedPush(line);   // during a match: also in the bottom-left feed (user, 2026-12-08)
 }
 function showSays() {
   S.builder?.redraw(); S.specRedraw?.();
@@ -1443,6 +1485,13 @@ function lobby() {
   app.querySelector("#leave").onclick = () => home();
 }
 
+// Share any text: iPhone share sheet / browser share, else copy it and show `copied`.
+async function shareText(text, copied) {
+  const Share = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.Share;
+  if (Share) { try { await Share.share({ text }); } catch {} return; }
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(text); toast(copied); } catch {}
+}
 // Invite: the iPhone share sheet when available, otherwise copy the code (works on plain-http test links too).
 async function shareCode(code) {
   const text = t("inviteText", { code });

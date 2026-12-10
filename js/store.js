@@ -9,7 +9,7 @@ import { serverOn, select } from "./server.js";
 
 const DEFAULTS = {
   version: 1, freePerDay: 2, banner: null, note: "", onlineBase: 0, minVersion: "0", latestVersion: "0", appStoreUrl: "",
-  bots: { on: true, rooms: 2, perfect: [.75, .45, .18] }, leaderboard: "live", rooms: { max: 6, min: 5 }, buildTimes: null, showTimes: null,
+  bots: { on: true, rooms: 2, perfect: [.75, .65, .18], mix: [.25, .5, .25], score: [92, 82, 68] }, leaderboard: "live", rooms: { max: 6, min: 5 }, buildTimes: null, showTimes: null,
   packs: [
     { id: "games_5", type: "games", games: 4, title: "4 games", price: "$0.99" },
     { id: "games_15", type: "games", games: 15, title: "15 games", price: "$2.99" },
@@ -17,6 +17,8 @@ const DEFAULTS = {
   ],
 };
 const CACHE = "br.storeCfg";
+// Dev only: ?contest=1 on localhost shows the iPhone race with sample text, without turning it on for real players.
+const TEST_CONTEST = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("contest");
 
 // Keep only well-formed fields, so a typo in the remote file can't break the store.
 function clean(raw) {
@@ -38,7 +40,10 @@ function clean(raw) {
     // Admin switches (no in-game UI; edit store_config in Supabase): bots on/off + how often they get 100%
     // [strong, avg, weak]; leaderboard "live" (ranking) or "hidden" (only last month's top 3 until the month ends).
     bots: { on: raw.bots?.on !== false, rooms: Number.isInteger(raw.bots?.rooms) ? raw.bots.rooms : 2,
-            perfect: Array.isArray(raw.bots?.perfect) && raw.bots.perfect.length === 3 && raw.bots.perfect.every(n => n >= 0 && n <= 1) ? raw.bots.perfect : DEFAULTS.bots.perfect },
+            perfect: Array.isArray(raw.bots?.perfect) && raw.bots.perfect.length === 3 && raw.bots.perfect.every(n => n >= 0 && n <= 1) ? raw.bots.perfect : DEFAULTS.bots.perfect,
+            // share of strong/avg/weak bots and their usual score when not 100%
+            mix: Array.isArray(raw.bots?.mix) && raw.bots.mix.length === 3 && raw.bots.mix.every(n => n >= 0 && n <= 1) ? raw.bots.mix : DEFAULTS.bots.mix,
+            score: Array.isArray(raw.bots?.score) && raw.bots.score.length === 3 && raw.bots.score.every(n => n >= 0 && n <= 100) ? raw.bots.score : DEFAULTS.bots.score },
     leaderboard: raw.leaderboard === "hidden" ? "hidden" : "live",
     // Online room size (admin setting): up to `max` players, a match needs `min` to start (user, 2026-11-29: 6 / 5).
     rooms: Number.isInteger(raw.rooms?.max) && raw.rooms.max >= 2 && raw.rooms.max <= 16
@@ -48,7 +53,9 @@ function clean(raw) {
     showTimes: raw.showTimes && typeof raw.showTimes === "object" ? raw.showTimes : null,   // memorize seconds per level
     // Prize contest (admin setting, user 2026-12-05): {on, from, to, tab, banner}. On → the leaderboard gets an extra tab
     // (server period "contest" = online wins between from and to, Qatar dates) with the banner text above it.
-    contest: raw.contest?.on && str(raw.contest.tab) ? { tab: str(raw.contest.tab), banner: str(raw.contest.banner) || "", to: str(raw.contest.to) || "" } : null,
+    contest: raw.contest?.on && str(raw.contest.tab) ? { tab: str(raw.contest.tab), banner: str(raw.contest.banner) || "", to: str(raw.contest.to) || "",
+        showGoal: raw.contest.showGoal !== false }   // false hides the "Players X / 1,000" section (admin switch)
+      : TEST_CONTEST ? { tab: "iPhone race", banner: "Most Online wins until 2 Feb 2027 wins an iPhone 18 Pro.", to: "2027-02-02", showGoal: true } : null,
   };
 }
 

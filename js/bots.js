@@ -23,7 +23,7 @@ function handle() {
 }
 
 // A new bot: name not used in the room, random theme (or default), mixed skill, a streak now and then.
-export function newBot(takenNames, styles) {
+export function newBot(takenNames, styles, mix = [.25, .5, .25]) {
   const free = NAMES.filter(n => !takenNames.has(n.toLowerCase()));
   const r = Math.random();
   return {
@@ -31,16 +31,16 @@ export function newBot(takenNames, styles) {
     name: Math.random() < .6 ? handle() : pick(free.length ? free : NAMES),
     style: Math.random() < .55 ? pick(styles) : null,
     streak: 0,   // no win streak on bots (user, 2026-12-05)
-    skill: r < .35 ? "strong" : r < .75 ? "avg" : "weak",
+    skill: r < mix[0] ? "strong" : r < mix[0] + mix[1] ? "avg" : "weak",
   };
 }
 
 // This round for one bot: target score (100 = perfect, sent early like a real 100%), when it's done (fraction of
 // build time), and its blocks at any moment. Weaker bots and harder shapes → lower scores.
-const BASE = { strong: [.75, 93], avg: [.45, 84], weak: [.18, 68] };   // [chance of 100%, usual score]
+const BASE = { strong: [.75, 92], avg: [.65, 82], weak: [.18, 68] };   // [chance of 100%, usual score]
 const HARD = { "very easy": 0, easy: 0, medium: 6, hard: 14 };
-export function botRound(target, tier, skill, perfectRates) {
-  const [base100, mean] = BASE[skill] || BASE.avg, penalty = HARD[tier] ?? 6;
+export function botRound(target, tier, skill, perfectRates, scores) {
+  const [base100, base] = BASE[skill] || BASE.avg, mean = scores ? scores[{ strong: 0, avg: 1, weak: 2 }[skill] ?? 1] : base, penalty = HARD[tier] ?? 6;
   const p100 = perfectRates ? perfectRates[{ strong: 0, avg: 1, weak: 2 }[skill] ?? 1] : base100;
   const perfect = Math.random() < p100 * (1 - penalty / 30);
   let aim = perfect ? 100 : Math.round(mean - penalty + (Math.random() + Math.random() + Math.random() - 1.5) * 18);

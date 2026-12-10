@@ -625,5 +625,17 @@ a.soon-ios{text-decoration:none;color:inherit;cursor:pointer}
 #lbcontest{flex:1;display:flex;align-items:center;justify-content:center;gap:10px}
 #lbcontest img{height:24px;width:auto}
 #lbcontest small{opacity:.75;font-size:12px}
-.race .race-phone{height:72px;width:auto;display:block;margin:0 auto 6px}
+.race .race-phone{height:92px;width:auto;display:block;margin:0 auto 6px}
 .race .race-date{margin:-4px 0 10px}
+.msg-reply{width:100%;box-sizing:border-box;margin:4px 0 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--panel2);
+  background:var(--bg,#171A33);color:var(--ink);font:15px Outfit,system-ui,sans-serif;resize:none;user-select:text;-webkit-user-select:text}
+.race-goal{margin:16px 0 6px;text-align:center}
+.race-goal-n{font-size:15px;margin-bottom:8px}
+.race-goal .bar{height:10px;border-radius:6px;background:var(--panel2);overflow:hidden}
+.race-goal .bar i{display:block;height:100%;width:0;background:var(--gold,#F2C14E);border-radius:6px;transition:width .6s}
+.race-goal .btn{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px}
+.race .board.lb:not(.mine){max-height:216px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.race .board.lb.mine{margin-top:6px}
+.race .board.lb.mine .rank{color:var(--accent)}
+.race .board.lb li{flex:none}
+.race .phase{font-size:21px}
