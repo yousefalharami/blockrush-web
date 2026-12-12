@@ -1941,9 +1941,17 @@ async function checkFriendRequests() {
 
 // Notifications: the iPhone "Allow notifications?" pop-up comes once, after the first finished game or challenge.
 // If they said no, the main menu shows a gentle note at most once a week (never blocks anything).
-function maybeAskNotifications() {
-  if (store.get("br.notifAsked")) return;
-  store.set("br.notifAsked", "1"); askNotifications();
+async function maybeAskNotifications() {
+  if (!store.get("br.notifAsked")) { store.set("br.notifAsked", "1"); await askNotifications(); }
+  maybeAskTracking();
+}
+// iPhone "Allow tracking?" (Apple ATT, for TikTok ad measurement; user, 2026-12-11): once, right after the
+// notifications pop-up. Native side: BlockRushViewController "brTrack" (iOS app 1.0.7+ only).
+function maybeAskTracking() {
+  const h = window.webkit?.messageHandlers?.brTrack;
+  if (!h || store.get("br.trackAsked")) return;
+  store.set("br.trackAsked", "1");
+  setTimeout(() => { try { h.postMessage(1); } catch {} }, 600);
 }
 async function notifyNudge() {
   if ((await notifyStatus()) !== "denied" || Date.now() - (+store.get("br.notifNudge") || 0) < 7 * 86400000) return;

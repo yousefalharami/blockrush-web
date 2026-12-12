@@ -22,7 +22,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   for (const k of ["showMs", "buildMs"]) if (settings[k] !== "auto" && !Number.isFinite(settings[k])) settings[k] = "auto";
   let times = { show: CONFIG.SHOW_MS, build: CONFIG.BUILD_MS };   // this round's memorize/build durations
   // solo: 1-player practice (endless). game: bumps every start so rounds are unique. totals: points-mode scores.
-  let timer = null, recent = [], solo = false, buildStart = 0, game = 0, totals = {};
+  let timer = null, recent = [], solo = false, progress = {}, buildStart = 0, game = 0, totals = {};
   let matchId = null;   // random per match: the server's key for charging games and claiming wins
   if (!["elim", "points"].includes(settings.mode)) settings.mode = "elim";   // e.g. an old saved "duel"
   const points = () => settings.mode === "points";
@@ -158,7 +158,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   }
 
   function newRound() {
-    round++; targetId = pickTarget(); results = null; subs = {};
+    round++; targetId = pickTarget(); results = null; subs = {}; progress = {};
     const auto = tierTimes(builds.get(targetId).tier);   // "auto" timings follow the shape's level (server can override build)
     times = { show: settings.showMs === "auto" ? auto.show : settings.showMs, build: settings.buildMs === "auto" ? auto.build : settings.buildMs };
     go("show", times.show, () => { buildStart = Date.now(); go("build", times.build, collect); planBots(times.build); });
@@ -167,6 +167,15 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
   function collect() {
     for (const b of bots()) if (b.alive && !subs[b.id] && b.plan) subs[b.id] = { layers: b.plan.layers, at: b.plan.doneMs };   // the rest hand in at time-up
     go("collect", CONFIG.COLLECT_MS, judge);
+  }
+
+  // Final round (elimination, 2 players left): the first 100% ends the round at once and wins (user, 2026-12-11).
+  function finalPerfect(id) {
+    if (points() || solo || phase !== "build" || alive().length !== 2 || !subs[id]) return false;
+    if (score(builds.get(targetId).vox, parseLayers(subs[id].layers)) !== 100) return false;
+    // The other player shows their build so far (last live progress) on the scoreboard; they're the one out.
+    for (const p of alive()) if (!subs[p.id] && progress[p.id]) subs[p.id] = { layers: progress[p.id], at: Infinity };
+    return true;
   }
 
   function judge() {
@@ -257,13 +266,14 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
         if (!p || !p.alive || m.round !== round || subs[m.from] || (phase !== "build" && phase !== "collect")) break;
         // doneAt: ms from build start to the player's last edit (client-measured, so no clock skew).
         subs[m.from] = { layers: m.layers, at: Number.isFinite(m.doneAt) ? m.doneAt : Date.now() - buildStart };
-        if (alive().every(a => subs[a.id])) judge(); else broadcast();
+        if (alive().every(a => subs[a.id]) || finalPerfect(m.from)) judge(); else broadcast();
         break;
       case "skip":
         if (!p || phase !== "judge" || !points() || m.round !== round) break;
         skips.add(m.from);
         if (alive().every(a => skips.has(a.id))) { clearTimeout(timer); afterJudge(); } else broadcast();
         break;
+      case "progress": if (p && p.alive && m.round === round && phase === "build") progress[m.from] = m.layers; break;
       case "guess": if (phase === "lobby") quizGuess(m.from, m.q, m.pick); break;
       case "bye": remove(m.from); break;
     }
@@ -316,7 +326,7 @@ export function createHost({ net, selfId, builds, settings: initial = {}, resume
       if (plan.perfect) later(() => {
         if (round !== r || phase !== "build" || subs[b.id] || !b.alive) return;
         subs[b.id] = { layers: plan.layers, at: plan.doneMs };
-        if (alive().every(a => subs[a.id])) judge(); else broadcast();
+        if (alive().every(a => subs[a.id]) || finalPerfect(b.id)) judge(); else broadcast();
       }, Math.max(0, plan.doneMs - elapsed));
     }
   }
